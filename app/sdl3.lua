@@ -97,7 +97,7 @@ function M:line(x,y,w,h,c) local sx,sy=self:scale(); self.sdl.SDL_SetRenderDrawC
 function M:text_width(value)
  local w,h=ffi.new("int[1]"),ffi.new("int[1]")
  if not self.ttf.TTF_GetStringSize(self.font,value,0,w,h) then return #value*9 end
- local sx=self:scale(); return w[0]/sx
+ return w[0]
 end
 function M:text(value,x,y,r,g,b,direction)
  local rtl=direction=="rtl"
