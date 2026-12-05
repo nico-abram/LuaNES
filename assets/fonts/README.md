@@ -1,17 +1,15 @@
 # Font assets
 
-The setup screen contains Latin, Cyrillic, Japanese, Simplified Chinese,
-Turkish, Arabic, and Korean text. Bundle licensed Noto font files in this
-folder:
+Bundle licensed Noto fonts from the official Noto Fonts projects, retaining
+their OFL license and copyright notices. The UI loads Noto Sans as its primary
+font and registers available fallbacks with SDL_ttf.
 
-- NotoSans-Regular.ttf — Latin, Cyrillic and general UI text
-- NotoSansCJK-Regular.ttc — Japanese and Chinese fallback glyphs
-- NotoNaskhArabic-Regular.ttf — Arabic fallback glyphs
+- `NotoSans-Regular.ttf`: Latin, Turkish, Cyrillic and general UI.
+- `NotoSansCJK-Regular.ttc`: Japanese, Simplified/Traditional Chinese and
+  Korean fallback glyphs.
+- `NotoSansArabic-Regular.ttf`: Arabic glyphs.
+- `NotoSansHebrew-Regular.ttf`: optional Hebrew glyphs.
 
-Use the corresponding official Noto Fonts releases/source repositories and
-include their OFL license and copyright notices in the release package.
-Do not copy proprietary Windows fonts into the distributable.
-
-The SDL_ttf layer loads the base font and attempts to register the CJK and
-Arabic fallback files. Without those files, some scripts may display as
-missing-glyph boxes. Arabic shaping/RTL layout still needs dedicated testing.
+CJK/Arabic fallback files are optional at startup but required for complete
+coverage of those scripts. Arabic shaping and right-to-left layout still need
+testing with the exact SDL_ttf/HarfBuzz build shipped with the app.
