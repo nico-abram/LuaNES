@@ -18,10 +18,13 @@ Lua modules and must not call SDL3 or LÖVE directly.
 
 1. **Bootstrap wizard foundation** — locale catalogue, immediate language
    persistence, games-directory selection state, and ROM-library discovery.
-2. **SDL3 platform layer** — window, event pump, high-DPI handling, controller
-   input, audio callback/queue, and streaming 256x240 RGBA texture.
-3. **Application shell** — translated home screen, ROM picker, recent ROMs,
-   settings, pause/resume, and emulator viewport.
+2. **SDL3 platform layer** — initial x86 window, event pump, software renderer,
+   SDL_ttf text, keyboard/mouse UI events, and Win32 folder picker are now in
+   the branch. Controller polling, audio, and the 256x240 emulator texture remain.
+3. **Application shell** — first-run wizard, ROM directory scan, horizontal
+   Games / Settings / Controllers tabs, saved preferences, and keyboard
+   remapping UI are now present. ROM launching, recent games, pause/resume,
+   full localization, and the emulator viewport remain.
 4. **Core integration** — move emulator scheduling and pad events behind a
    frontend adapter; preserve the existing CPU/PPU/APU implementation.
 5. **Packaging** — produce one x86 Windows build; bundle 32-bit LuaJIT, SDL3,
@@ -38,12 +41,11 @@ systems. Once selected, the language code is immediately persisted under
 The user then selects the games directory; both values are retained across
 restarts. A language can later be changed in Settings.
 
-The locale catalogue, AppData paths, persisted setup state, and supported ROM
-formats live in app/i18n.lua, app/paths.lua, app/settings.lua, app/setup.lua,
-app/rom_formats.lua, and app/rom_catalog.lua. The setup state machine is
-independent of the SDL3 window so the UI and initialization logic can be
-tested separately. The actual SDL3 wizard window, folder-picker integration,
-archive reader, and ROM launch path are still to be implemented.
+The locale catalogue, AppData paths, persisted setup state, SDL3/SDL_ttf
+platform layer, Win32 folder picker, setup wizard, tabbed menu, preferences,
+and ROM file discovery live in the app/ modules. The wizard and menu are
+implemented as an initial GUI shell. Archive enumeration/extraction, emulator
+launching, and real audio/controller/video backend integration remain pending.
 
 ## Important compatibility notes
 
@@ -62,8 +64,9 @@ archive reader, and ROM launch path are still to be implemented.
   ample for NES emulation; keep allocations bounded and handle allocation
   failures rather than assuming all 4 GiB are available.
 - Font coverage matters: onboarding needs Arabic, CJK, Cyrillic, Latin, and
-  Korean glyphs. The release must include a licensed Unicode font and handle
-  right-to-left Arabic text.
+  Korean glyphs. Bundle the licensed fonts listed in assets/fonts/README.md.
+  SDL_ttf fallback loading is present; Arabic shaping/RTL layout still needs
+  validation.
 - Do not remove conf.lua/main.lua until the SDL3 frontend boots the emulator
   and passes existing ROM smoke tests.
 - The LÖVE frontend remains intact during development as a comparison target.
