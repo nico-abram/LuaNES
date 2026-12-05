@@ -9,6 +9,7 @@ function M.ensure_directory(path)
     if package.config:sub(1, 1) ~= "\\" then return nil, "Windows is the supported standalone target" end
     local ok, ffi = pcall(require, "ffi")
     if not ok then return nil, "LuaJIT FFI is required" end
+    local bitlib = require("bit")
     ffi.cdef[[
         int __stdcall CreateDirectoryA(const char *path, void *security);
         unsigned long __stdcall GetFileAttributesA(const char *path);
@@ -16,7 +17,7 @@ function M.ensure_directory(path)
     local created = ffi.C.CreateDirectoryA(path, nil)
     if created ~= 0 then return true end
     local attributes = ffi.C.GetFileAttributesA(path)
-    if attributes ~= 0xFFFFFFFF and bit.band(attributes, 0x10) ~= 0 then return true end
+    if attributes ~= 0xFFFFFFFF and bitlib.band(attributes, 0x10) ~= 0 then return true end
     return nil, "Could not create or access the AppData directory"
 end
 function M.get_settings_path()
