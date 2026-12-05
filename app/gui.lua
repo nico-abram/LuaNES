@@ -1,166 +1,135 @@
--- Dolphin-inspired desktop shell: horizontal tabs, ROM library, settings panels.
+-- Dolphin-inspired frontend: compact library table, flat controls and dropdowns.
 local i18n=require("app.i18n")
 local Setup=require("app.setup")
 local Settings=require("app.settings")
 local UI=require("app.ui_state")
 local FS=require("app.fs_windows")
+local Metadata=require("app.rom_metadata")
 local Gui={}; Gui.__index=Gui
-local white={238,241,247}; local muted={153,164,181}; local panel={31,37,49}; local accent={54,112,184}
+local C={white={255,255,255},ink={32,38,46},muted={105,113,124},line={218,222,228},blue={45,108,178},row={239,241,244}}
 function Gui.new(platform,settings_path)
  local saved=Settings.load(settings_path); local setup=Setup.new(settings_path)
  local self=setmetatable({p=platform,path=settings_path,setup=setup,stage=setup.stage,
   page=setup.stage=="complete" and "Games" or "Setup",prefs=UI.validate(saved.preferences),
-  games={},game_page=1,status="",hits={},capture=nil,folder_pending=false},Gui)
+  games={},status="",hits={},capture=nil,dropdown=nil,slider=nil,scroll=0,selected=nil},Gui)
  if self.stage=="complete" then self:scan() end
  return self
 end
-function Gui:label(x,y,s,c,direction) self.p:text(tostring(s),x,y,(c or white)[1],(c or white)[2],(c or white)[3],direction) end
-function Gui:button(x,y,w,h,s,fn,active,direction)
- self.p:rect(x,y,w,h,active and accent[1] or panel[1],active and accent[2] or panel[2],active and accent[3] or panel[3])
- self:label(x+13,y+10,s,white,direction)
- self.hits[#self.hits+1]={x=x,y=y,w=w,h=h,fn=fn}
+function Gui:label(x,y,s,c,dir) self.p:text(tostring(s),x,y,(c or C.ink)[1],(c or C.ink)[2],(c or C.ink)[3],dir) end
+function Gui:hit(x,y,w,h,fn) self.hits[#self.hits+1]={x=x,y=y,w=w,h=h,fn=fn} end
+function Gui:button(x,y,w,h,s,fn,active)
+ self.p:rounded_rect(x,y,w,h,5,active and C.blue or C.white,C.line)
+ self:label(x+12,y+math.floor((h-18)/2),s,active and C.white or C.ink); self:hit(x,y,w,h,fn)
+end
+function Gui:dropdown(x,y,w,label,value,choices,apply)
+ self:label(x,y,label,C.muted); local top=y+23
+ self.p:rounded_rect(x,top,w,36,5,C.white,C.line); self:label(x+11,top+9,value,C.ink); self:label(x+w-24,top+9,"v",C.muted)
+ self:hit(x,top,w,36,function() self.dropdown=self.dropdown and self.dropdown.label==label and nil or {label=label,x=x,y=top,w=w,choices=choices,apply=apply} end)
+ if self.dropdown and self.dropdown.label==label then
+  for i,v in ipairs(choices) do local yy=top+36+(i-1)*32
+   self.p:rounded_rect(x,yy,w,32,3,C.white,C.line); self:label(x+10,yy+7,tostring(v),C.ink)
+   self:hit(x,yy,w,32,function() apply(v); self.dropdown=nil; self:save() end)
+  end
+ end
 end
 function Gui:save()
  local ok,err=Settings.save(self.path,{language=self.setup.language,games_directory=self.setup.games_directory,preferences=self.prefs})
  if not ok then self.status=tostring(err) end
 end
 function Gui:scan()
- self.games={}; self.game_page=1; local path=self.setup.games_directory
- if not path then return end
- local results,errors=FS.scan(path,nil)
+ self.games={}; local path=self.setup.games_directory; if not path then return end
+ local results,errors=FS.scan(path,nil); local db=Metadata.load_dat("assets/dat/nes-roms.dat")
  for _,entry in ipairs(results) do
-  local name=entry.member or entry.path:match("([^/\\\\]+)$") or entry.path
-  self.games[#self.games+1]={title=name,path=entry.path,member=entry.member,kind=entry.kind}
+  local fallback=entry.member or entry.path:match("([^/\\]+)$") or entry.path
+  local meta=Metadata.read(entry.path)
+  if meta then meta=Metadata.resolve(meta,db,fallback); self.games[#self.games+1]={title=meta.title,path=entry.path,member=entry.member,kind=entry.kind,region=meta.region,crc32=meta.crc32,format=meta.format}
+  else self.games[#self.games+1]={title=fallback,path=entry.path,member=entry.member,kind=entry.kind,region="Unknown"} end
  end
+ table.sort(self.games,function(a,b) return a.title:lower()<b.title:lower() end)
  self.status=#self.games.." game image(s) found."
  if #errors>0 then self.status=self.status.." "..#errors.." archive(s) need archive support." end
 end
 function Gui:finish_setup()
- local ok,err=self.setup:finish()
- if not ok then self.status=tostring(err); return end
+ local ok,err=self.setup:finish(); if not ok then self.status=tostring(err); return end
  self.stage="complete"; self.page="Games"; self:scan()
 end
 function Gui:draw_setup()
- self:label(42,28,"LuaNESPlus",white); self:label(42,74,"First-time setup",muted)
+ self:label(42,28,"LuaNESPlus",C.ink); self:label(42,74,"First-time setup",C.muted)
  if self.stage=="language" then
-  self:label(42,120,"Choose app language",white)
-  for i,heading in ipairs(i18n.get_onboarding_headings()) do
-   local col=math.floor((i-1)/5); local row=(i-1)%5
-   self:label(42+col*520,158+row*38,heading.text,muted,heading.direction)
-  end
-  for i,lang in ipairs(i18n.languages) do
-   local col=(i-1)%2; local row=math.floor((i-1)/2)
-   self:button(42+col*360,365+row*64,330,48,lang.native,function()
-    local ok,err=self.setup:choose_language(lang.code)
-    if ok then self.stage="games_directory" else self.status=tostring(err) end
-   end,false,lang.direction)
+  self:label(42,120,"Choose app language",C.ink)
+  for i,lang in ipairs(i18n.languages) do local col=(i-1)%2; local row=math.floor((i-1)/2)
+   self:button(42+col*360,160+row*58,330,44,lang.native,function()
+    local ok,err=self.setup:choose_language(lang.code); if ok then self.stage="games_directory" else self.status=tostring(err) end
+   end,false)
   end
  else
-  self:label(42,122,"Choose your games directory",white)
-  self:label(42,164,self.setup.games_directory or "No folder selected",muted)
-  self:button(42,214,190,48,"Browse for folder",function()
-   if self.folder_pending then return end
-   self.folder_pending=true
+  self:label(42,122,"Choose your games directory",C.ink); self:label(42,164,self.setup.games_directory or "No folder selected",C.muted)
+  self:button(42,214,190,42,"Browse for folder",function()
+   if self.folder_pending then return end; self.folder_pending=true
    self.p:choose_folder(self.setup.games_directory,function(path,err)
     self.folder_pending=false
-    if path then self.setup:choose_games_directory(path)
-    elseif err~="cancelled" then self.status=tostring(err) end
+    if path then self.setup:choose_games_directory(path) elseif err~="cancelled" then self.status=tostring(err) end
    end)
   end)
-  self:button(248,214,170,48,"Finish setup",function() self:finish_setup() end)
-  self:label(42,290,"Supported: NES, FDS, NEZ, UNF/UNIF and ZIP/RAR/7Z archives",muted)
+  self:button(248,214,170,42,"Finish setup",function() self:finish_setup() end)
  end
- if self.status~="" then self:label(42,670,self.status,{210,112,112}) end
+ if self.status~="" then self:label(42,690,self.status,{180,65,65}) end
 end
 function Gui:tabs()
- self:label(38,22,"LuaNESPlus",white)
- local tabs={"Games","Settings","Controllers"}
- for i,tab in ipairs(tabs) do
-  self:button(38+(i-1)*150,62,138,44,tab,function() self.page=tab end,self.page==tab)
- end
- self:label(38,124,self.page,white)
+ self:label(26,20,"LuaNESPlus",C.ink)
+ for i,t in ipairs({"Games","Settings","Controllers"}) do self:button(26+(i-1)*116,54,104,36,t,function() self.page=t; self.dropdown=nil end,self.page==t) end
+ self.p:line(26,100,1080,0,C.line)
 end
 function Gui:draw_games()
- self:tabs()
- self:button(820,62,240,44,"Rescan games folder",function() self:scan() end)
- if #self.games==0 then
-  self:label(42,174,"No supported game files found.",muted)
-  self:label(42,208,self.setup.games_directory or "Choose a games folder in setup.",muted)
- else
-  local page_size=18
-  local first=(self.game_page-1)*page_size+1
-  local last=math.min(#self.games,first+page_size-1)
-  for i=first,last do
-   local slot=i-first; local col=slot%3; local row=math.floor(slot/3); local game=self.games[i]
-   self:button(42+col*345,166+row*76,320,58,game.title,function()
-    self.status="Game selected: "..game.title..". Emulator launch integration is next."
-   end)
-  end
-  if self.game_page>1 then self:button(42,630,150,42,"Previous",function() self.game_page=self.game_page-1 end) end
-  if last<#self.games then self:button(210,630,150,42,"Next",function() self.game_page=self.game_page+1 end) end
-  self:label(390,640,"Page "..self.game_page.." / "..math.max(1,math.ceil(#self.games/page_size)),muted)
+ self:tabs(); self:button(850,54,230,36,"Rescan library",function() self:scan() end)
+ self:label(38,116,"Platform",C.muted); self:label(160,116,"Game",C.muted); self:label(710,116,"Region",C.muted)
+ self:label(850,116,"Format",C.muted); self:label(1000,116,"CRC32",C.muted)
+ local top,rowh,visible=142,34,16
+ for i=self.scroll+1,math.min(#self.games,self.scroll+visible) do
+  local g=self.games[i]; local y=top+(i-self.scroll-1)*rowh; local bg=(i%2==0) and C.row or C.white
+  self.p:rect(26,y,1054,rowh-1,bg[1],bg[2],bg[3])
+  self:label(38,y+8,"NES",C.muted); self:label(160,y+8,g.title,C.ink); self:label(710,y+8,g.region or "Unknown",C.muted)
+  self:label(850,y+8,g.format or "ROM",C.muted); self:label(1000,y+8,g.crc32 or "—",C.muted)
+  self:hit(26,y,1054,rowh,function() self.selected=g; self.status="Selected: "..g.title end)
  end
- if self.status~="" then self:label(42,680,self.status,muted) end
+ self:label(28,690,#self.games.." game(s) in your collection",C.muted); if self.status~="" then self:label(360,690,self.status,C.muted) end
 end
 function Gui:draw_settings()
- self:tabs()
- self:label(42,164,"Emulation",white)
- local rows={
-  {"Execution: "..self.prefs.execution_mode,function()
-   self.prefs.execution_mode=self.prefs.execution_mode=="jit" and "interpreter" or "jit"
-   if jit then if self.prefs.execution_mode=="jit" then jit.on() else jit.off() end end; self:save()
-  end},
-  {"Audio frontend: "..self.prefs.audio_backend.." (OpenAL pending)",function()
-   self.prefs.audio_backend=self.prefs.audio_backend=="sdl" and "openal" or "sdl"; self:save()
-  end},
-  {"Audio quality: "..(self.prefs.audio_rate/1000).." kHz",function()
-   self.prefs.audio_rate=self.prefs.audio_rate==44100 and 48000 or 44100; self:save()
-  end},
-    {"Video: "..self.prefs.video_backend.." (non-SDL renderers pending)",function()
-   local a={"software","opengl","vulkan","d3d11","null"}; for i,v in ipairs(a) do if v==self.prefs.video_backend then self.prefs.video_backend=a[i%#a+1]; break end end; self:save()
-  end},
- }
- for i,r in ipairs(rows) do self:button(42,198+(i-1)*58,690,46,r[1],r[2]) end
- self:label(42,500,"Volume: "..math.floor(self.prefs.volume*100).."%",white)
- self.p:rect(42,532,690,14,48,57,73)
- self.p:rect(42,532,690*self.prefs.volume,14,54,132,214)
- self.hits[#self.hits+1]={x=42,y=520,w=690,h=38,fn=function(e)
-  self.prefs.volume=math.max(0,math.min(1,(e.x-42)/690)); self:save()
- end}
- self:label(42,585,"Audio, graphics and controller backends are configuration placeholders until their adapters land.",muted)
+ self:tabs(); self:label(28,122,"General settings",C.ink)
+ self:dropdown(28,160,260,"Execution mode",self.prefs.execution_mode,{"jit","interpreter"},function(v) self.prefs.execution_mode=v; if jit then if v=="jit" then jit.on() else jit.off() end end end)
+ self:dropdown(320,160,260,"Audio backend",self.prefs.audio_backend,{"sdl","openal"},function(v) self.prefs.audio_backend=v end)
+ self:dropdown(612,160,260,"Sample rate",tostring(self.prefs.audio_rate).." Hz",{"44100","48000"},function(v) self.prefs.audio_rate=tonumber(v) end)
+ self:dropdown(28,250,260,"Video backend",self.prefs.video_backend,{"software","opengl","vulkan","d3d11","null"},function(v) self.prefs.video_backend=v end)
+ self:label(28,350,"Master volume: "..math.floor(self.prefs.volume*100).."%",C.ink)
+ self.p:rounded_rect(28,386,690,12,6,C.row,nil); self.p:rounded_rect(28,386,690*self.prefs.volume,12,6,C.blue,nil)
+ self:hit(20,370,710,44,function(e) self.prefs.volume=math.max(0,math.min(1,(e.x-28)/690)); self:save() end)
+ self.slider={x=28,y=370,w=690}
 end
 function Gui:draw_controllers()
- self:tabs()
- self:label(42,164,"Input backend",white)
- local backends={"sdl","xinput","dinput","keyboard_mouse"}
- for i,v in ipairs(backends) do self:button(42+(i-1)*220,202,200,46,v,function() self.prefs.input_backend=v; self:save() end,self.prefs.input_backend==v) end
- self:label(42,286,"Button mapping — select a mapping, then press a key.",muted)
- local names={"up","down","left","right","select","start","b","a"}
- for i,key in ipairs(names) do
-  local col=(i-1)%4; local row=math.floor((i-1)/4)
-  self:button(42+col*220,330+row*62,200,48,key:upper().." : "..self.prefs.bindings[key],function()
-   self.capture=key; self.status="Press a keyboard key to map "..key:upper()
-  end,self.capture==key)
+ self:tabs(); self:label(28,122,"Controller configuration",C.ink)
+ self:dropdown(28,160,300,"Input backend",self.prefs.input_backend,{"sdl","xinput","dinput","keyboard_mouse"},function(v) self.prefs.input_backend=v end)
+ self:label(28,240,"Keyboard bindings",C.muted)
+ for i,key in ipairs({"up","down","left","right","select","start","b","a"}) do local col=(i-1)%4; local row=math.floor((i-1)/4)
+  self:button(28+col*220,276+row*58,200,42,key:upper().." : "..self.prefs.bindings[key],function() self.capture=key; self.status="Press a key to bind "..key:upper() end,self.capture==key)
  end
- if self.status~="" then self:label(42,660,self.status,muted) end
+ local devices=self.p.gamepads and self.p.gamepads:list() or {}; self:label(28,420,"Connected SDL gamepads: "..#devices,C.ink)
+ for i,name in ipairs(devices) do self:label(28,450+(i-1)*24,name,C.muted) end
+ if self.status~="" then self:label(28,660,self.status,C.muted) end
 end
 function Gui:draw()
- self.hits={}; self.p:begin()
- if self.page=="Setup" then self:draw_setup()
- elseif self.page=="Settings" then self:draw_settings()
- elseif self.page=="Controllers" then self:draw_controllers()
- else self:draw_games() end
+ self.hits={}; self.slider=nil; self.p:begin()
+ if self.page=="Setup" then self:draw_setup() elseif self.page=="Settings" then self:draw_settings()
+ elseif self.page=="Controllers" then self:draw_controllers() else self:draw_games() end
  self.p:present()
 end
 function Gui:handle(e)
  if e.type=="quit" then return false end
- if e.type=="click" then
-  for i=#self.hits,1,-1 do local h=self.hits[i]
-   if e.x>=h.x and e.x<=h.x+h.w and e.y>=h.y and e.y<=h.y+h.h then h.fn(e); break end
-  end
- elseif e.type=="key" and self.capture then
-  self.prefs.bindings[self.capture]=e.name; self.capture=nil; self:save(); self.status="Mapping saved."
- end
+ if e.type=="mouse_down" then self.mouse_down=true
+  for i=#self.hits,1,-1 do local h=self.hits[i]; if e.x>=h.x and e.x<=h.x+h.w and e.y>=h.y and e.y<=h.y+h.h then h.fn(e); break end end
+ elseif e.type=="mouse_up" then self.mouse_down=false
+ elseif e.type=="mouse_move" and self.mouse_down and self.slider then
+  local s=self.slider; self.prefs.volume=math.max(0,math.min(1,(e.x-s.x)/s.w)); self:save()
+ elseif e.type=="key" and self.capture then self.prefs.bindings[self.capture]=e.name; self.capture=nil; self:save(); self.status="Mapping saved." end
  return true
 end
 return Gui
