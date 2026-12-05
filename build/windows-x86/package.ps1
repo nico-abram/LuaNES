@@ -20,6 +20,11 @@ $font = Join-Path $repo "assets\fonts\NotoSans-Regular.ttf"
 if (-not (Test-Path $font)) {
     throw "Missing assets\fonts\NotoSans-Regular.ttf. Obtain the licensed fonts listed in assets/fonts/README.md."
 }
+foreach ($fallback in @("NotoSansCJK-Regular.ttc", "NotoSansArabic-Regular.ttf", "NotoSansHebrew-Regular.ttf")) {
+    if (-not (Test-Path (Join-Path $repo ("assets\fonts\" + $fallback)))) {
+        Write-Warning "Optional font fallback missing: $fallback. Some scripts may display missing glyphs."
+    }
+}
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item $out -ItemType Directory -Force | Out-Null
 New-Item (Join-Path $out "jit") -ItemType Directory -Force | Out-Null
