@@ -4,8 +4,11 @@
 
 The standalone target is **LuaJIT + SDL3**, with SDL3 loaded as a native shared
 library and bound from LuaJIT through FFI. LÖVE is not part of the target
-runtime. The release package will bundle the matching LuaJIT runtime and SDL3
-runtime DLLs so users do not need to install them separately.
+runtime. The Windows release will be **32-bit x86 only**. The same x86 executable/package
+must run on supported 32-bit Windows installations and on 64-bit Windows via
+WoW64. There will be no separate x64 build. Bundle the matching 32-bit LuaJIT
+runtime and 32-bit SDL3/runtime DLLs so users do not need to install them
+separately.
 
 SDL3 is the proposed window, event, controller, audio, and accelerated texture
 backend. The emulator core (CPU, PPU, APU, ROM and mapper code) should remain
@@ -21,9 +24,9 @@ Lua modules and must not call SDL3 or LÖVE directly.
    settings, pause/resume, and emulator viewport.
 4. **Core integration** — move emulator scheduling and pad events behind a
    frontend adapter; preserve the existing CPU/PPU/APU implementation.
-5. **Packaging** — bundle LuaJIT, SDL3 and required font/audio libraries, add
-   the supplied ICO as the Windows executable icon, and load the supplied PNG
-   as an in-app asset.
+5. **Packaging** — produce one x86 Windows build; bundle 32-bit LuaJIT, SDL3,
+   and required font/audio libraries; add the supplied ICO as the Windows
+   executable icon; and load the supplied PNG as an in-app asset.
 
 ## First-run language screen
 
@@ -45,8 +48,15 @@ frontend can be implemented and tested separately.
   and audio. Removing LÖVE requires a replacement platform layer.
 - LuaJIT is a good fit because the current core already uses LuaJIT features
   and its built-in bit module. Do not silently switch to stock Lua 5.4/5.5.
-- SDL3 and LuaJIT binaries must match the target architecture (initial release:
-  Windows x64).
+- **Architecture is intentionally x86-only:** compile/package LuaJIT, SDL3,
+  SDL_ttf, SDL_image (if used), and every native dependency as 32-bit x86.
+  The resulting 32-bit executable is intended to run on both 32-bit Windows
+  and 64-bit Windows through WoW64; do not ship mixed-architecture DLLs or an
+  x64 executable.
+- A 32-bit process has a constrained virtual address space (often less than
+  the theoretical 4 GiB, depending on Windows configuration). That is still
+  ample for NES emulation; keep allocations bounded and handle allocation
+  failures rather than assuming all 4 GiB are available.
 - Font coverage matters: onboarding needs Arabic, CJK, Cyrillic, Latin, and
   Korean glyphs. The release must include a licensed Unicode font and handle
   right-to-left Arabic text.
