@@ -42,7 +42,10 @@ function ROM:initialize(conf, cpu, ppu, basename, bytes, str)
     self.prg_banks = {}
     do
         local prg_bank_size = 0x4000
-        if #bytes < prg_bank_size * prg_count then
+        if prg_count < 1 then
+            error("ROM has no PRG banks")
+        end
+        if #bytes < idx + prg_bank_size * prg_count then
             error "EOF in ROM bank data"
         end
         for i = 1, prg_count do
@@ -54,7 +57,7 @@ function ROM:initialize(conf, cpu, ppu, basename, bytes, str)
     self.chr_banks = {}
     do
         local chr_bank_size = 0x2000
-        if #bytes < chr_bank_size * chr_count + 0x4000 * prg_count then
+        if #bytes < idx + chr_bank_size * chr_count then
             error "EOF in CHR bank data"
         end
         for i = 1, chr_count do
@@ -144,6 +147,9 @@ end
 
 function ROM.load(conf, cpu, ppu)
     local filename = conf.romfile
+    if type(filename) ~= "string" or filename == "" then
+        error("No ROM file was specified")
+    end
     local path, basename, extension = string.match(filename, "(.-)([^\\]-([^\\%.]+))$")
 
     local inp = assert(io.open(filename, "rb"))
@@ -186,7 +192,7 @@ function ROM:parse_header(buf, str)
     if header.VS then
         error "VS cart not supported"
     end
-    if header.PAL then
+    if header.PAl then
         error "PAL not supported"
     end
 
