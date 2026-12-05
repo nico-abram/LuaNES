@@ -94,6 +94,11 @@ function M:rounded_rect(x,y,w,h,r,fill,border)
  end
 end
 function M:line(x,y,w,h,c) local sx,sy=self:scale(); self.sdl.SDL_SetRenderDrawColor(self.renderer,c[1],c[2],c[3],255); self.sdl.SDL_RenderLine(self.renderer,x*sx,y*sy,(x+w)*sx,(y+h)*sy) end
+function M:text_width(value)
+ local w,h=ffi.new("int[1]"),ffi.new("int[1]")
+ if not self.ttf.TTF_GetStringSize(self.font,value,0,w,h) then return #value*9 end
+ local sx=self:scale(); return w[0]/sx
+end
 function M:text(value,x,y,r,g,b,direction)
  local rtl=direction=="rtl"
  self.ttf.TTF_SetFontDirection(self.font,rtl and 1 or 0)
