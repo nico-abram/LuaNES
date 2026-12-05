@@ -46,7 +46,7 @@ function M.list(path)
  k.FindClose(handle)
  return out
 end
-function M.read_file(path)\n local p=wide(path); if p==nil then return nil,"Invalid Unicode path" end\n local h=k.CreateFileW(p,0x80000000,1,nil,3,0x80,nil)\n if h==ffi.cast("void*",-1) then return nil,"Could not open file (Win32 "..tonumber(ffi.C.GetLastError())..")" end\n local chunks={}; local buf=ffi.new("char[65536]"); local n=ffi.new("unsigned long[1]")\n while true do if k.ReadFile(h,buf,65536,n,nil)==0 then k.CloseHandle(h); return nil,"ReadFile failed" end; if n[0]==0 then break end; chunks[#chunks+1]=ffi.string(buf,n[0]) end\n k.CloseHandle(h); return table.concat(chunks)\nend\nfunction M.is_directory(path)
+function M.read_file(path)\n local p=wide(path); if p==nil then return nil,"Invalid Unicode path" end\n local h=k.CreateFileW(p,0x80000000,1,nil,3,0x80,nil)\n if h==ffi.cast("void*",-1) then return nil,"Could not open file" end\n local chunks={}; local buf=ffi.new("char[65536]"); local n=ffi.new("unsigned long[1]")\n while true do if k.ReadFile(h,buf,65536,n,nil)==0 then k.CloseHandle(h); return nil,"ReadFile failed" end; if n[0]==0 then break end; chunks[#chunks+1]=ffi.string(buf,n[0]) end\n k.CloseHandle(h); return table.concat(chunks)\nend\nfunction M.is_directory(path)
  local p=wide(path)
  if p==nil then return false end
  local attr=k.GetFileAttributesW(p)
