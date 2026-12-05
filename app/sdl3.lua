@@ -117,6 +117,7 @@ function M:poll()
  local e=ffi.new("SDL_Event")
  if not self.sdl.SDL_PollEvent(e) then return nil end
  if e.type==0x100 then return {type="quit"} end
+ if (e.type==0x653 or e.type==0x654) and self.gamepads then self.gamepads:refresh(); return {type="gamepad_changed"} end
  if e.type==0x400 then return {type="mouse_move",x=e.motion.x,y=e.motion.y} end
  if e.type==0x401 and e.button.down then return {type="mouse_down",x=e.button.x,y=e.button.y} end
  if e.type==0x402 then return {type="mouse_up",x=e.button.x,y=e.button.y} end
