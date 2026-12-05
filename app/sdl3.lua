@@ -19,7 +19,7 @@ typedef struct SDL_KeyboardEvent {
 } SDL_KeyboardEvent;
 typedef union SDL_Event { Uint32 type; SDL_MouseMotionEvent motion; SDL_MouseButtonEvent button; SDL_KeyboardEvent key; Uint8 padding[128]; } SDL_Event;
 bool SDL_Init(Uint32 flags); void SDL_Quit(void); const char *SDL_GetError(void);
-SDL_Window *SDL_CreateWindow(const char*,int,int,Uint32); SDL_Renderer *SDL_CreateRenderer(SDL_Window*,const char*);
+SDL_Window *SDL_CreateWindow(const char*,int,int,Uint32); SDL_Renderer *SDL_CreateRenderer(SDL_Window*,const char*); void SDL_GetWindowSize(SDL_Window*,int*,int*);
 void SDL_DestroyWindow(SDL_Window*); void SDL_DestroyRenderer(SDL_Renderer*);
 bool SDL_PollEvent(SDL_Event*); bool SDL_SetRenderDrawColor(SDL_Renderer*,Uint8,Uint8,Uint8,Uint8);
 bool SDL_RenderClear(SDL_Renderer*); bool SDL_RenderFillRect(SDL_Renderer*,const SDL_FRect*);
@@ -66,9 +66,15 @@ function M.new()
  if okpad then local okgame,pad=pcall(Gamepad.new,sdl); if okgame then self.gamepads=pad end end
  return self
 end
+function M:scale()
+ local w,h=ffi.new("int[1]"),ffi.new("int[1]")
+ self.sdl.SDL_GetWindowSize(self.window,w,h)
+ return math.max(0.1,w[0]/1120),math.max(0.1,h[0]/760)
+end
 function M:rect(x,y,w,h,r,g,b)
+ local sx,sy=self:scale()
  self.sdl.SDL_SetRenderDrawColor(self.renderer,r,g,b,255)
- self.sdl.SDL_RenderFillRect(self.renderer,ffi.new("SDL_FRect",{x,y,w,h}))
+ self.sdl.SDL_RenderFillRect(self.renderer,ffi.new("SDL_FRect",{x*sx,y*sy,w*sx,h*sy}))
 end
 function M:rounded_rect(x,y,w,h,r,fill,border)
  local c=fill or {255,255,255}; r=math.max(0,math.min(r,math.floor(math.min(w,h)/2)))
@@ -87,7 +93,7 @@ function M:rounded_rect(x,y,w,h,r,fill,border)
   self:rect(x+r,y+h-1,w-2*r,1,border[1],border[2],border[3])
  end
 end
-function M:line(x,y,w,h,c) self.sdl.SDL_SetRenderDrawColor(self.renderer,c[1],c[2],c[3],255); self.sdl.SDL_RenderLine(self.renderer,x,y,x+w,y+h) end
+function M:line(x,y,w,h,c) local sx,sy=self:scale(); self.sdl.SDL_SetRenderDrawColor(self.renderer,c[1],c[2],c[3],255); self.sdl.SDL_RenderLine(self.renderer,x*sx,y*sy,(x+w)*sx,(y+h)*sy) end
 function M:text(value,x,y,r,g,b,direction)
  local rtl=direction=="rtl"
  self.ttf.TTF_SetFontDirection(self.font,rtl and 1 or 0)
@@ -106,7 +112,8 @@ function M:text(value,x,y,r,g,b,direction)
   if not self.ttf.TTF_GetStringSize(self.font,value,0,wp,hp) then return end
   w,h=wp[0],hp[0]
  end
- self.sdl.SDL_RenderTexture(self.renderer,texture,nil,ffi.new("SDL_FRect",{x,y,w,h}))
+ local sx,sy=self:scale()
+ self.sdl.SDL_RenderTexture(self.renderer,texture,nil,ffi.new("SDL_FRect",{x*sx,y*sy,w*sx,h*sy}))
  self.ttf.TTF_SetFontDirection(self.font,4)
 end
 function M:begin()
@@ -118,9 +125,9 @@ function M:poll()
  if not self.sdl.SDL_PollEvent(e) then return nil end
  if e.type==0x100 then return {type="quit"} end
  if (e.type==0x653 or e.type==0x654) and self.gamepads then self.gamepads:refresh(); return {type="gamepad_changed"} end
- if e.type==0x400 then return {type="mouse_move",x=e.motion.x,y=e.motion.y} end
- if e.type==0x401 and e.button.down then return {type="mouse_down",x=e.button.x,y=e.button.y} end
- if e.type==0x402 then return {type="mouse_up",x=e.button.x,y=e.button.y} end
+ if e.type==0x400 then local sx,sy=self:scale(); return {type="mouse_move",x=e.motion.x/sx,y=e.motion.y/sy} end
+ if e.type==0x401 and e.button.down then local sx,sy=self:scale(); return {type="mouse_down",x=e.button.x/sx,y=e.button.y/sy} end
+ if e.type==0x402 then local sx,sy=self:scale(); return {type="mouse_up",x=e.button.x/sx,y=e.button.y/sy} end
  if e.type==0x300 and e.key.down then
   local names={[13]="Return",[27]="Escape",[32]="Space",[8]="Backspace",[9]="Tab",
    [1073741906]="Up",[1073741905]="Down",[1073741904]="Left",[1073741903]="Right"}
