@@ -17,7 +17,7 @@ function M.ensure_directory(path)
     local created = ffi.C.CreateDirectoryA(path, nil)
     if created ~= 0 then return true end
     local attributes = ffi.C.GetFileAttributesA(path)
-    if attributes ~= 0xFFFFFFFF and bitlib.band(attributes, 0x10) ~= 0 then return true end
+    if attributes ~= 0xFFFFFFFF and bitlib.band(tonumber(attributes), 0x10) ~= 0 then return true end
     return nil, "Could not create or access the AppData directory"
 end
 function M.get_settings_path()
