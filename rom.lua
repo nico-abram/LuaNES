@@ -176,7 +176,7 @@ function ROM:parse_header(buf, str)
         check = str:sub(1, 4),
         trainer = nthBitIsSet(buf[7], 2),
         VS = nthBitIsSet(buf[8], 0),
-        PAl = nthBitIsSet(buf[10], 0),
+        PAL = nthBitIsSet(buf[10], 0),
         prg_pages = buf[5],
         chr_pages = buf[6],
         battery = nthBitIsSet(buf[7], 1),
@@ -192,7 +192,7 @@ function ROM:parse_header(buf, str)
     if header.VS then
         error "VS cart not supported"
     end
-    if header.PAl then
+    if header.PAL then
         error "PAL not supported"
     end
 
