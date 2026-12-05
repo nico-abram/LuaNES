@@ -9,7 +9,7 @@ function Setup.new(settings_path)
         or (saved.language and "games_directory" or "language")
     return setmetatable({
         settings_path = settings_path, language = saved.language,
-        games_directory = saved.games_directory, stage = stage,
+        games_directory = saved.games_directory, preferences = saved.preferences, stage = stage,
         headings = i18n.get_onboarding_headings(), languages = i18n.languages,
     }, Setup)
 end
@@ -18,7 +18,7 @@ function Setup:choose_language(code)
     if not i18n.is_supported(code) then return nil, "Unsupported language" end
     -- Save immediately so closing the wizard does not discard the language choice.
     local ok, err = Settings.save(self.settings_path, {
-        language = code, games_directory = self.games_directory
+        language = code, games_directory = self.games_directory, preferences = self.preferences
     })
     if not ok then return nil, err end
     self.language, self.stage = code, "games_directory"
@@ -35,7 +35,7 @@ function Setup:finish()
     if not self.language or not i18n.is_supported(self.language) then return nil, "Choose a language first" end
     if not self.games_directory or self.games_directory == "" then return nil, "Choose a games directory first" end
     local ok, err = Settings.save(self.settings_path, {
-        language = self.language, games_directory = self.games_directory
+        language = self.language, games_directory = self.games_directory, preferences = self.preferences
     })
     if not ok then return nil, err end
     self.stage = "complete"
