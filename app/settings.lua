@@ -37,12 +37,14 @@ function M.save(path, values)
     if type(path) ~= "string" or path == "" then return nil, "A settings path is required" end
     values = values or {}
     if not i18n.is_supported(values.language) then return nil, "Unsupported language code" end
-    if type(values.games_directory) ~= "string" or values.games_directory == "" then return nil, "A games directory is required" end
+    if values.games_directory ~= nil and (type(values.games_directory) ~= "string" or values.games_directory == "") then
+        return nil, "Games directory must be a non-empty path"
+    end
     local temporary_path, backup_path = path .. ".tmp", path .. ".bak"
     local file, err = io.open(temporary_path, "wb")
     if not file then return nil, err end
     local ok, write_err = file:write("version=1\n", "language=", encode(values.language), "\n",
-        "games_directory=", encode(values.games_directory), "\n")
+        "games_directory=", encode(values.games_directory or ""), "\n")
     if not ok then file:close(); os.remove(temporary_path); return nil, write_err end
     local close_ok, close_err = file:close()
     if close_ok == nil then os.remove(temporary_path); return nil, close_err end
