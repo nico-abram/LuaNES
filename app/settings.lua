@@ -23,10 +23,32 @@ function M.save_language(path, language)
     if not ok then file:close(); os.remove(temporary_path); return nil, write_err end
     local close_ok, close_err = file:close()
     if close_ok == nil then os.remove(temporary_path); return nil, close_err end
-    -- Windows may not replace an existing destination with os.rename.
-    os.remove(path)
+    -- Windows may not replace an existing destination with os.rename. Move
+    -- the old file aside first, and restore it if installing the new file fails.
+    local backup_path = path .. ".bak"
+    os.remove(backup_path)
+    local existing = io.open(path, "rb")
+    if existing then
+        existing:close()
+        local backed_up, backup_err = os.rename(path, backup_path)
+        if not backed_up then
+            os.remove(temporary_path)
+            return nil, backup_err
+        end
+    end
+
     local renamed, rename_err = os.rename(temporary_path, path)
-    if not renamed then os.remove(temporary_path); return nil, rename_err end
+    if not renamed then
+        local backup = io.open(backup_path, "rb")
+        if backup then
+            backup:close()
+            os.rename(backup_path, path)
+        end
+        os.remove(temporary_path)
+        return nil, rename_err
+    end
+
+    os.remove(backup_path)
     return true
 end
 
