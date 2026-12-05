@@ -16,8 +16,8 @@ Lua modules and must not call SDL3 or LÖVE directly.
 
 ## Migration stages
 
-1. **Frontend-independent onboarding and settings** — locale catalogue,
-   first-run selection state, and persisted language preference.
+1. **Bootstrap wizard foundation** — locale catalogue, immediate language
+   persistence, games-directory selection state, and ROM-library discovery.
 2. **SDL3 platform layer** — window, event pump, high-DPI handling, controller
    input, audio callback/queue, and streaming 256x240 RGBA texture.
 3. **Application shell** — translated home screen, ROM picker, recent ROMs,
@@ -28,18 +28,22 @@ Lua modules and must not call SDL3 or LÖVE directly.
    and required font/audio libraries; add the supplied ICO as the Windows
    executable icon; and load the supplied PNG as an in-app asset.
 
-## First-run language screen
+## First-run setup wizard
 
 The initial heading is intentionally shown in all ten languages at once:
 English, Spanish, French, Portuguese, Japanese, Chinese, Turkish, Russian,
 Arabic, and Korean. Language names are displayed in their native writing
-systems. Once selected, the language code is persisted in the per-user
-settings directory and subsequent launches skip onboarding. A language can
-later be changed in Settings.
+systems. Once selected, the language code is immediately persisted under
+%APPDATA%\\LuaNESPlus\\settings.ini, even before the games-directory step.
+The user then selects the games directory; both values are retained across
+restarts. A language can later be changed in Settings.
 
-The locale catalogue and selection state live in app/i18n.lua, app/settings.lua,
-and app/language_screen.lua. These modules are UI independent so the SDL3
-frontend can be implemented and tested separately.
+The locale catalogue, AppData paths, persisted setup state, and supported ROM
+formats live in app/i18n.lua, app/paths.lua, app/settings.lua, app/setup.lua,
+app/rom_formats.lua, and app/rom_catalog.lua. The setup state machine is
+independent of the SDL3 window so the UI and initialization logic can be
+tested separately. The actual SDL3 wizard window, folder-picker integration,
+archive reader, and ROM launch path are still to be implemented.
 
 ## Important compatibility notes
 
