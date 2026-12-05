@@ -27,7 +27,7 @@ function M:refresh()
  end end
  self.sdl.SDL_free(ids); return self.devices
 end
-function M:list() local out={}; for _,d in ipairs(self.devices) do out[#out+1]=d.name end; return out end
+function M:list() self:refresh(); local out={}; for _,d in ipairs(self.devices) do out[#out+1]=d.name end; return out end
 function M:poll()
  local d=self.devices[1]
  if d and not self.sdl.SDL_GamepadConnected(d.handle) then self:refresh(); d=self.devices[1] end
