@@ -10,3 +10,7 @@ run100frames.lua
 dump.txt
 /jit
 /.vscode
+/vendor/win32/*.dll
+/vendor/win32/*.exe
+/vendor/win32/jit/
+/dist/
