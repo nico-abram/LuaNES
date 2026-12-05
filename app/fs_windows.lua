@@ -14,6 +14,9 @@ int __stdcall FindClose(void*);
 unsigned long __stdcall GetFileAttributesW(const unsigned short*);
 int __stdcall MultiByteToWideChar(unsigned int,DWORD,const char*,int,unsigned short*,int);
 int __stdcall WideCharToMultiByte(unsigned int,DWORD,const unsigned short*,int,char*,int,const char*,int*);
+LUA_HANDLE __stdcall CreateFileW(const unsigned short*,DWORD,DWORD,void*,DWORD,DWORD,void*);
+int __stdcall ReadFile(void*,void*,DWORD,DWORD*,void*);
+int __stdcall CloseHandle(void*);
 ]]
 local k=ffi.load("kernel32")
 local M={}
@@ -45,6 +48,14 @@ function M.list(path)
  until k.FindNextFileW(handle,data)==0
  k.FindClose(handle)
  return out
+end
+function M.read_file(path)
+ local p=wide(path); if p==nil then return nil,"Invalid Unicode path" end
+ local h=k.CreateFileW(p,0x80000000,1,nil,3,0x80,nil)
+ if h==ffi.cast("void*",-1) then return nil,"Could not open file" end
+ local chunks={}; local buf=ffi.new("char[65536]"); local n=ffi.new("unsigned long[1]")
+ while true do if k.ReadFile(h,buf,65536,n,nil)==0 then k.CloseHandle(h); return nil,"ReadFile failed" end; if n[0]==0 then break end; chunks[#chunks+1]=ffi.string(buf,n[0]) end
+ k.CloseHandle(h); return table.concat(chunks)
 end
 function M.is_directory(path)
  local p=wide(path)

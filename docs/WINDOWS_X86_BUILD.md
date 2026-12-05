@@ -11,7 +11,7 @@ The pipeline builds a small native Windows GUI-subsystem launcher,
 LuaNESPlus.exe, linked to the 32-bit LuaJIT import library. The LuaJIT runtime,
 SDL3, SDL_ttf, Lua modules and assets remain separate files beside it. It is
 therefore a real native .exe entry point, but **not a self-contained single-file
-application** and not an installer. The GUI remains an early shell: ROM
+application** and not an installer. The GUI has a Dolphin-inspired library table and SDL gamepad discovery, but ROM
 launching and emulator video/audio integration are not complete.
 
 ## Toolchain and dependencies
@@ -154,3 +154,24 @@ native executable and does not remove LuaJIT or SDL dependencies. This repo
 uses a tiny native launcher linked against lua51.dll instead. That gives the
 application a branded .exe entry point while keeping the Lua modules separate
 and debuggable.
+
+
+## Game library identification
+
+The library calculates CRC32 from the ROM contents and looks up canonical names
+in a user-supplied `assets/dat/nes-roms.dat` file. The format is documented in
+`assets/dat/README.md`. Without a matching DAT record, the UI falls back to the
+filename. NES region is read from iNES/NES 2.0 header timing fields where
+available. Archive-member inspection and archive ROM metadata are not yet
+wired to a decompressor.
+
+## Input status
+
+The SDL3 Gamepad API enumerates connected gamepads and exposes standardized
+buttons and axes. SDL's platform drivers provide broad compatibility with
+supported Xbox, Switch Pro, USB and Bluetooth controllers. This is the active
+controller discovery path. The XInput and DirectInput dropdown entries are
+not yet independent native adapters and should not be interpreted as verified
+backend switching. Keyboard/mouse remains available. Do not advertise
+independent XInput/DirectInput backend support until those adapters are added
+and tested on Windows.

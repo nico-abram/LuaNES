@@ -11,11 +11,14 @@ LuaJIT FFI. LÖVE is no longer a runtime dependency of the standalone target.
 
 ## Current status
 
-The SDL3 application currently provides a first-run language and games-folder
-setup flow, a tabbed GUI, settings persistence, keyboard remapping UI and
-loose-ROM discovery. It is still an early shell: selecting a ROM does not yet
-start emulation, and the audio, controller and alternative graphics backends
-are not fully integrated.
+The SDL3 application now has a Dolphin-inspired library table, flat controls,
+real dropdown menus, a draggable volume slider, Noto font fallback loading,
+SDL3 Gamepad discovery, keyboard remapping, and NES header metadata. Canonical
+game titles require a user-supplied CRC32 DAT in assets/dat/nes-roms.dat; a
+filename alone is never treated as the game's identity. The SDL3 gamepad path
+uses SDL's normalized controller mapping for supported USB and Bluetooth pads.
+XInput/DirectInput-specific selection, ROM launch, audio output and alternative
+renderer pipelines remain separate implementation work.
 
 ## Build for Windows
 
