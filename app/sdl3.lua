@@ -34,7 +34,7 @@ local function geterr(lib) local p=lib.SDL_GetError(); return p~=nil and ffi.str
 function M.new()
  local ok,sdl=pcall(ffi.load,"SDL3"); if not ok then return nil,"SDL3.dll: "..tostring(sdl) end
  local tok,ttf=pcall(ffi.load,"SDL3_ttf"); if not tok then return nil,"SDL3_ttf.dll: "..tostring(ttf) end
- if not sdl.SDL_Init(0x20) then return nil,"SDL_Init: "..geterr(sdl) end
+ if not sdl.SDL_Init(0x2020) then return nil,"SDL_Init: "..geterr(sdl) end
  if not ttf.TTF_Init() then sdl.SDL_Quit(); return nil,"TTF_Init: "..geterr(sdl) end
  local win=sdl.SDL_CreateWindow("LuaNESPlus",1120,760,0x20)
  if win==nil then ttf.TTF_Quit(); sdl.SDL_Quit(); return nil,"SDL_CreateWindow: "..geterr(sdl) end
