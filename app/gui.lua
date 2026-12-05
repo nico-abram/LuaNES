@@ -29,20 +29,31 @@ end
 function Gui:label(x,y,s,c,dir)
  self.p:text(tostring(s),x,y,(c or C.ink)[1],(c or C.ink)[2],(c or C.ink)[3],dir)
 end
+function Gui:fit(s,maxw)
+ s=tostring(s)
+ if not self.p.text_width or self.p:text_width(s)<=maxw then return s end
+ local ellipsis="..."
+ while #s>0 and self.p:text_width(s..ellipsis)>maxw do
+  local n=#s-1
+  while n>0 do local b=s:byte(n); if not b or b<128 or b>191 then break end; n=n-1 end
+  s=s:sub(1,math.max(0,n-1))
+ end
+ return s..ellipsis
+end
 function Gui:hit(x,y,w,h,fn)
  self.hits[#self.hits+1]={x=x,y=y,w=w,h=h,fn=fn}
 end
 function Gui:button(x,y,w,h,s,fn,active,quiet)
  local fill=active and C.blue or (quiet and C.toolbar or C.white)
  self.p:rounded_rect(x,y,w,h,4,fill,active and fill or C.line)
- self:label(x+10,y+math.floor((h-18)/2),s,active and C.white or C.ink)
+ self:label(x+10,y+math.floor((h-18)/2),self:fit(s,w-20),active and C.white or C.ink)
  self:hit(x,y,w,h,fn)
 end
 function Gui:dropdown(x,y,w,label,value,choices,apply)
  self:label(x,y,label,C.muted)
  local top=y+23
  self.p:rounded_rect(x,top,w,36,4,C.white,C.line)
- self:label(x+10,top+9,tostring(value),C.ink)
+ self:label(x+10,top+9,self:fit(value,w-42),C.ink)
  self:label(x+w-22,top+8,"▾",C.muted)
  self:hit(x,top,w,36,function()
   if self.open_dropdown and self.open_dropdown.label==label then
@@ -280,6 +291,7 @@ function Gui:handle(e)
    if e.x>=h.x and e.x<=h.x+h.w and e.y>=h.y and e.y<=h.y+h.h then h.fn(e); break end
   end
  elseif e.type=="mouse_up" then
+  if self.slider_drag then self:save() end
   self.mouse_down=false; self.slider_drag=false
  elseif e.type=="mouse_move" and self.mouse_down and self.slider and self.slider_drag then
   local s=self.slider
