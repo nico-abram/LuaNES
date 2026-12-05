@@ -1,55 +1,66 @@
--- Small, dependency-free settings persistence for the standalone app.
--- The frontend supplies the per-user settings path (never the install folder).
+-- Per-user settings for the standalone Windows application.
+-- Format is line-oriented UTF-8 key=value with percent-escaped values.
 local i18n = require("app.i18n")
 local M = {}
-
-function M.load(path)
-    if type(path) ~= "string" or path == "" then return { language = nil, first_run = true } end
-    local file = io.open(path, "rb")
-    if not file then return { language = nil, first_run = true } end
-    local language = file:read("*l")
-    file:close()
-    if not i18n.is_supported(language) then return { language = nil, first_run = true } end
-    return { language = language, first_run = false }
+local function encode(value)
+    return (tostring(value):gsub("%%", "%%25"):gsub("\r", "%%0D"):gsub("\n", "%%0A"):gsub("=", "%%3D"))
 end
-
-function M.save_language(path, language)
+local function decode(value)
+    return (value:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end))
+end
+local function defaults() return { language = nil, games_directory = nil, first_run = true } end
+function M.load(path)
+    local result = defaults()
+    if type(path) ~= "string" or path == "" then return result end
+    local file = io.open(path, "rb")
+    if not file then return result end
+    local first = file:read("*l")
+    if first and first:sub(1, 9) ~= "version=1" then
+        if i18n.is_supported(first) then result.language = first end
+    else
+        for line in file:lines() do
+            local key, value = line:match("^([%w_]+)=(.*)$")
+            if key == "language" then
+                value = decode(value)
+                if i18n.is_supported(value) then result.language = value end
+            elseif key == "games_directory" then
+                result.games_directory = decode(value)
+                if result.games_directory == "" then result.games_directory = nil end
+            end
+        end
+    end
+    file:close()
+    result.first_run = not (result.language and result.games_directory)
+    return result
+end
+function M.save(path, values)
     if type(path) ~= "string" or path == "" then return nil, "A settings path is required" end
-    if not i18n.is_supported(language) then return nil, "Unsupported language code" end
-    local temporary_path = path .. ".tmp"
+    values = values or {}
+    if not i18n.is_supported(values.language) then return nil, "Unsupported language code" end
+    if type(values.games_directory) ~= "string" or values.games_directory == "" then return nil, "A games directory is required" end
+    local temporary_path, backup_path = path .. ".tmp", path .. ".bak"
     local file, err = io.open(temporary_path, "wb")
     if not file then return nil, err end
-    local ok, write_err = file:write(language, "\n")
+    local ok, write_err = file:write("version=1\n", "language=", encode(values.language), "\n",
+        "games_directory=", encode(values.games_directory), "\n")
     if not ok then file:close(); os.remove(temporary_path); return nil, write_err end
     local close_ok, close_err = file:close()
     if close_ok == nil then os.remove(temporary_path); return nil, close_err end
-    -- Windows may not replace an existing destination with os.rename. Move
-    -- the old file aside first, and restore it if installing the new file fails.
-    local backup_path = path .. ".bak"
     os.remove(backup_path)
     local existing = io.open(path, "rb")
     if existing then
         existing:close()
-        local backed_up, backup_err = os.rename(path, backup_path)
-        if not backed_up then
-            os.remove(temporary_path)
-            return nil, backup_err
-        end
+        local moved, move_err = os.rename(path, backup_path)
+        if not moved then os.remove(temporary_path); return nil, move_err end
     end
-
-    local renamed, rename_err = os.rename(temporary_path, path)
-    if not renamed then
+    local moved, move_err = os.rename(temporary_path, path)
+    if not moved then
         local backup = io.open(backup_path, "rb")
-        if backup then
-            backup:close()
-            os.rename(backup_path, path)
-        end
+        if backup then backup:close(); os.rename(backup_path, path) end
         os.remove(temporary_path)
-        return nil, rename_err
+        return nil, move_err
     end
-
     os.remove(backup_path)
     return true
 end
-
 return M
