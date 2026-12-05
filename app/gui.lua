@@ -42,7 +42,7 @@ function Gui:scan()
  local results,errors=FS.scan(path,nil); local db=Metadata.load_dat("assets/dat/nes-roms.dat")
  for _,entry in ipairs(results) do
   local fallback=entry.member or entry.path:match("([^/\\]+)$") or entry.path
-  local meta=Metadata.read(entry.path)
+  local meta=Metadata.read(entry.path,FS.read_file)
   if meta then meta=Metadata.resolve(meta,db,fallback); self.games[#self.games+1]={title=meta.title,path=entry.path,member=entry.member,kind=entry.kind,region=meta.region,crc32=meta.crc32,format=meta.format}
   else self.games[#self.games+1]={title=fallback,path=entry.path,member=entry.member,kind=entry.kind,region="Unknown"} end
  end
