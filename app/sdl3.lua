@@ -90,12 +90,12 @@ end
 function M:line(x,y,w,h,c) self.sdl.SDL_SetRenderDrawColor(self.renderer,c[1],c[2],c[3],255); self.sdl.SDL_RenderLine(self.renderer,x,y,x+w,y+h) end
 function M:text(value,x,y,r,g,b,direction)
  local rtl=direction=="rtl"
- self.ttf.TTF_SetFontDirection(self.font,rtl and 5 or 4)
+ self.ttf.TTF_SetFontDirection(self.font,rtl and 1 or 0)
  local key=value.."|"..r..","..g..","..b.."|"..tostring(direction or "ltr")
  local texture=self.textures[key]; local w,h=0,0
  if texture==nil then
   local wp,hp=ffi.new("int[1]"),ffi.new("int[1]")
-  if not self.ttf.TTF_GetStringSize(self.font,value,0,wp,hp) then self.ttf.TTF_SetFontDirection(self.font,4); return end
+  if not self.ttf.TTF_GetStringSize(self.font,value,0,wp,hp) then self.ttf.TTF_SetFontDirection(self.font,0); return end
   local surface=self.ttf.TTF_RenderText_Blended(self.font,value,0,ffi.new("SDL_Color",{r,g,b,255}))
   if surface==nil then self.ttf.TTF_SetFontDirection(self.font,4); return end
   texture=self.sdl.SDL_CreateTextureFromSurface(self.renderer,surface); self.sdl.SDL_DestroySurface(surface)
