@@ -1,6 +1,15 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if exist LuaNESPlus.exe (
+  LuaNESPlus.exe
+  if errorlevel 1 (
+    echo.
+    echo LuaNESPlus exited with an error.
+    pause
+  )
+  exit /b
+)
 if not exist luajit.exe (echo ERROR: luajit.exe is missing.& pause & exit /b 1)
 if not exist lua51.dll (echo ERROR: lua51.dll is missing.& pause & exit /b 1)
 if not exist SDL3.dll (echo ERROR: SDL3.dll is missing.& pause & exit /b 1)

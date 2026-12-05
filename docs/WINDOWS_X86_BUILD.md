@@ -7,11 +7,12 @@ part of it; the emulator should still be comfortably within that budget.
 
 ## What this build produces
 
-The current pipeline stages a portable folder containing the 32-bit LuaJIT
-interpreter/runtime, SDL3, SDL_ttf, Lua modules, app assets and a launcher.
-The GUI is still an early shell: ROM launching and emulator video/audio
-integration are not complete. This is a runtime bundle, **not yet a native
-single-file Lua-to-EXE compiler or an installer**.
+The pipeline builds a small native Windows GUI-subsystem launcher,
+LuaNESPlus.exe, linked to the 32-bit LuaJIT import library. The LuaJIT runtime,
+SDL3, SDL_ttf, Lua modules and assets remain separate files beside it. It is
+therefore a real native .exe entry point, but **not a self-contained single-file
+application** and not an installer. The GUI remains an early shell: ROM
+launching and emulator video/audio integration are not complete.
 
 ## Toolchain and dependencies
 
@@ -21,13 +22,15 @@ Install:
 
 1. **Visual Studio 2022 Build Tools** (or Visual Studio Community) with
    *Desktop development with C++*, the Windows 10/11 SDK, and the **x86**
-   MSVC toolchain. The x86 Native Tools prompt is required for the LuaJIT
-   build.
+   MSVC toolchain. The x86 Native Tools prompt is required for both native
+   builds.
 2. **Git** to obtain the LuaJIT 2.1 source.
-3. **PowerShell 5.1 or later**.
-4. **32-bit SDL3 runtime** and **32-bit SDL_ttf 3.x runtime** from official
+3. **Windows Resource Compiler (rc.exe)** from the Windows SDK; needed only
+   when embedding the optional app icon.
+4. **PowerShell 5.1 or later**.
+5. **32-bit SDL3 runtime** and **32-bit SDL_ttf 3.x runtime** from official
    SDL releases. Use a matching SDL3/SDL_ttf release pair.
-5. Font files listed in assets/fonts/README.md. At minimum,
+6. Font files listed in assets/fonts/README.md. At minimum,
    NotoSans-Regular.ttf is required by the current UI. Add the CJK and Arabic
    fallback files for full language coverage.
 
@@ -46,9 +49,26 @@ Open **x86 Native Tools Command Prompt for VS 2022**, then:
     build\windows-x86\build-luajit.bat
 
 The script invokes LuaJIT's own src/msvcbuild.bat and stages luajit.exe,
-lua51.dll, and the jit support scripts into vendor\win32. Keep the LuaJIT
-DLL named exactly lua51.dll; Windows Lua/C modules are linked against that
-DLL name.
+lua51.dll, and the jit support scripts into vendor\win32. The LuaJIT build
+also creates lua51.lib in its source src directory; the native launcher links
+against that import library. Keep the runtime DLL named exactly lua51.dll.
+
+## Build the native launcher
+
+Still in the x86 Native Tools prompt, from the repository root:
+
+    build\windows-x86\build-launcher.bat
+
+This compiles launcher.c against LuaJIT's headers and lua51.lib, producing
+vendor\win32\LuaNESPlus.exe. The launcher sets its working directory to its
+own folder, initializes LuaJIT, opens standard libraries, and runs
+standalone.lua. If assets/app.ico exists, the Windows resource compiler embeds
+it into the executable. The 256x256 PNG can be loaded by the app as an asset
+once its in-app artwork is wired up.
+
+The launcher uses the x86 MSVC toolchain and statically links its own CRT
+with /MT. LuaJIT and SDL binaries may still have their own runtime dependency;
+inspect those separately.
 
 ## Stage SDL3 and SDL_ttf
 
@@ -72,10 +92,10 @@ make sure each is x86. Windows system DLLs (kernel32.dll, user32.dll, gdi32.dll,
 advapi32.dll, shell32.dll, ole32.dll, ucrtbase.dll, etc.) are supplied by
 Windows and must not be copied from random DLL sites.
 
-If your MSVC-built LuaJIT or SDL binaries depend on the Microsoft Visual C++
-runtime, install the official **x86 Visual C++ Redistributable** or deploy
-permitted app-local runtime files from Microsoft's redistributable package.
-Do not download individual runtime DLLs from third-party DLL sites.
+If LuaJIT or SDL binaries depend on the Microsoft Visual C++ runtime, install
+the official **x86 Visual C++ Redistributable** or deploy permitted app-local
+runtime files from Microsoft's redistributable package. Do not download
+individual runtime DLLs from third-party DLL sites.
 
 ## Package
 
@@ -88,12 +108,11 @@ vendor\win32, so SDL_ttf's additional runtime dependencies travel with the
 app. If dumpbin.exe is available, the script rejects binaries identified as
 x64. Otherwise, architecture verification must be done manually.
 
-Launch the staged package:
+Launch:
 
-    dist\LuaNESPlus-win32\run.bat
+    dist\LuaNESPlus-win32\LuaNESPlus.exe
 
-The launcher checks that LuaJIT reports jit.arch == "x86" and that pointers
-are four bytes before opening standalone.lua.
+Or use run.bat for a diagnostic fallback to luajit.exe.
 
 ## Runtime DLL checklist
 
@@ -118,22 +137,20 @@ and SDL_ttf only.
 
 ## Validation checklist before publishing
 
-- Build LuaJIT from an x86-targeted tool prompt.
-- Confirm luajit.exe, lua51.dll, SDL3.dll, SDL3_ttf.dll, and every transitive
-  dependency are PE machine 14C (x86).
-- Run run.bat on a clean Windows machine without development tools installed.
+- Build LuaJIT and the native launcher from an x86-targeted tool prompt.
+- Confirm LuaNESPlus.exe, luajit.exe, lua51.dll, SDL3.dll, SDL3_ttf.dll, and
+  every transitive dependency are PE machine 14C (x86).
+- Run the package on a clean Windows machine without development tools.
 - Test first-run language selection, Unicode folder selection, AppData
   persistence, scanning, keyboard remapping and clean shutdown.
 - Test on 32-bit Windows and 64-bit Windows/WoW64 if both are release targets.
 - Do not call this a finished emulator release until a ROM can be launched and
   rendered through the SDL frontend.
 
-## Notes on native EXE compilation
+## About bytecode compilers
 
-LuaJIT's luajit.exe is the runtime executable. Bytecode compilation with
-luajit -b does not turn the application into a standalone native executable
-and does not remove the LuaJIT DLL or SDL dependencies. A future branded
-LuaNESPlus.exe can be made with a small native x86 launcher linked to lua51.dll,
-but that launcher must initialize LuaJIT, set module paths, and load the app.
-It should be done after frontend integration stabilizes. app.ico can be
-embedded in that native launcher; app.png remains an in-app asset.
+LuaJIT bytecode compilation with luajit -b does not produce a standalone
+native executable and does not remove LuaJIT or SDL dependencies. This repo
+uses a tiny native launcher linked against lua51.dll instead. That gives the
+application a branded .exe entry point while keeping the Lua modules separate
+and debuggable.

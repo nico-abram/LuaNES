@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $runtime = (Resolve-Path $RuntimeDir).Path
 $out = [System.IO.Path]::GetFullPath($OutputDir)
-$required = @("luajit.exe", "lua51.dll", "SDL3.dll", "SDL3_ttf.dll")
+$required = @("LuaNESPlus.exe", "luajit.exe", "lua51.dll", "SDL3.dll", "SDL3_ttf.dll")
 foreach ($name in $required) {
     if (-not (Test-Path (Join-Path $runtime $name))) {
         throw "Missing $name in $runtime. See docs/WINDOWS_X86_BUILD.md."
@@ -23,9 +23,10 @@ if (-not (Test-Path $font)) {
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 New-Item $out -ItemType Directory -Force | Out-Null
 New-Item (Join-Path $out "jit") -ItemType Directory -Force | Out-Null
-# Copy all native DLLs staged in vendor\win32, including SDL_ttf transitive dependencies.
 Get-ChildItem $runtime -Filter "*.dll" -File | Copy-Item -Destination $out
-Copy-Item (Join-Path $runtime "luajit.exe") $out
+foreach ($exe in @("LuaNESPlus.exe", "luajit.exe")) {
+    Copy-Item (Join-Path $runtime $exe) $out
+}
 Copy-Item (Join-Path $runtime "jit\*") (Join-Path $out "jit") -Recurse -Force
 Get-ChildItem $repo -Filter "*.lua" -File | Copy-Item -Destination $out
 foreach ($dir in @("app", "libs", "assets")) {
@@ -54,4 +55,4 @@ if ($dumpbin) {
     Write-Warning "dumpbin.exe not found; architecture validation was skipped. Use the x86 Developer Command Prompt."
 }
 Write-Host "Package staged at: $out"
-Write-Host "Run run.bat to launch the 32-bit LuaJIT application."
+Write-Host "Launch LuaNESPlus.exe or run run.bat for diagnostics."
