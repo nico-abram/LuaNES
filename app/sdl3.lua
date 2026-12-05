@@ -71,8 +71,21 @@ function M:rect(x,y,w,h,r,g,b)
  self.sdl.SDL_RenderFillRect(self.renderer,ffi.new("SDL_FRect",{x,y,w,h}))
 end
 function M:rounded_rect(x,y,w,h,r,fill,border)
- local c=fill or {255,255,255}; self:rect(x+r,y,w-2*r,h,c[1],c[2],c[3]); self:rect(x,y+r,w,h-2*r,c[1],c[2],c[3])
- if border then self:rect(x+r,y,w-2*r,1,border[1],border[2],border[3]); self:rect(x+r,y+h-1,w-2*r,1,border[1],border[2],border[3]); self:rect(x,y+r,1,h-2*r,border[1],border[2],border[3]); self:rect(x+w-1,y+r,1,h-2*r,border[1],border[2],border[3]) end
+ local c=fill or {255,255,255}; r=math.max(0,math.min(r,math.floor(math.min(w,h)/2)))
+ for row=0,h-1 do
+  local inset=0
+  if row<r then inset=r-math.floor(math.sqrt(math.max(0,r*r-(r-row)*(r-row))))
+  elseif row>=h-r then local d=h-1-row; inset=r-math.floor(math.sqrt(math.max(0,r*r-(r-d)*(r-d)))) end
+  self:rect(x+inset,y+row,w-2*inset,1,c[1],c[2],c[3])
+  if border then
+   self:rect(x+inset,y+row,1,1,border[1],border[2],border[3])
+   self:rect(x+w-inset-1,y+row,1,1,border[1],border[2],border[3])
+  end
+ end
+ if border then
+  self:rect(x+r,y,w-2*r,1,border[1],border[2],border[3])
+  self:rect(x+r,y+h-1,w-2*r,1,border[1],border[2],border[3])
+ end
 end
 function M:line(x,y,w,h,c) self.sdl.SDL_SetRenderDrawColor(self.renderer,c[1],c[2],c[3],255); self.sdl.SDL_RenderLine(self.renderer,x,y,x+w,y+h) end
 function M:text(value,x,y,r,g,b,direction)
