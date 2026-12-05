@@ -16,6 +16,11 @@ end
 function Setup:choose_language(code)
     if self.stage ~= "language" then return nil, "Language selection is not active" end
     if not i18n.is_supported(code) then return nil, "Unsupported language" end
+    -- Save immediately so closing the wizard does not discard the language choice.
+    local ok, err = Settings.save(self.settings_path, {
+        language = code, games_directory = self.games_directory
+    })
+    if not ok then return nil, err end
     self.language, self.stage = code, "games_directory"
     return true
 end
