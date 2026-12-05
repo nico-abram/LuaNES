@@ -110,7 +110,7 @@ function M:text(value,x,y,r,g,b,direction)
  self.ttf.TTF_SetFontDirection(self.font,4)
 end
 function M:begin()
- self.sdl.SDL_SetRenderDrawColor(self.renderer,18,21,29,255); self.sdl.SDL_RenderClear(self.renderer)
+ self.sdl.SDL_SetRenderDrawColor(self.renderer,245,246,248,255); self.sdl.SDL_RenderClear(self.renderer)
 end
 function M:present() self.sdl.SDL_RenderPresent(self.renderer) end
 function M:poll()
