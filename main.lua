@@ -17,6 +17,9 @@ Nes = nil
 local width = 256
 local height = 240
 local pixSize = 1
+local ffi
+pcall(function() ffi = require("ffi") end)
+local pixelBuffer
 local lastSource
 local sound = false
 local IS_DEBUG = false
@@ -60,8 +63,11 @@ function love.load(arg)
     elseif arg[4] then
         pc = tonumber(arg[4])
     end
-    imageData = love.image.newImageData(width * pixSize + 1, height * pixSize + 1)
+    imageData = love.image.newImageData(width * pixSize, height * pixSize)
     image = love.graphics.newImage(imageData)
+    if ffi and imageData.getFFIPointer then
+        pixelBuffer = ffi.cast("uint8_t*", imageData:getFFIPointer())
+    end
     love.window.setTitle("LuaNEs")
     --Nes = NES:new({file="tests/hello.nes", loglevel=5})
     Nes =
@@ -112,13 +118,12 @@ function love.keypressed(key)
             ProFi:start()
         end
     end
-    for k, v in pairs(keyButtons) do
-        if k == key then
-            if keyDownEventObjCache[v] == nil then
-                keyDownEventObjCache[v] = { "keydown", v }
-            end
-            keyEvents[#keyEvents + 1] = keyDownEventObjCache[v]
+    local button = keyButtons[key]
+    if button ~= nil then
+        if keyDownEventObjCache[button] == nil then
+            keyDownEventObjCache[button] = { "keydown", button }
         end
+        keyEvents[#keyEvents + 1] = keyDownEventObjCache[button]
     end
 end
 
@@ -130,16 +135,15 @@ function love.keyreleased(key)
         if ProFi then
             ProFi:stop()
             ProFi:writeReport('MyProfilingReport.txt')
-            Profi = nil
+            ProFi = nil
         end
     end
-    for k, v in pairs(keyButtons) do
-        if k == key then
-            if keyUpEventObjCache[v] == nil then
-                keyUpEventObjCache[v] = { "keyup", v }
-            end
-            keyEvents[#keyEvents + 1] = keyUpEventObjCache[v]
+    local button = keyButtons[key]
+    if button ~= nil then
+        if keyUpEventObjCache[button] == nil then
+            keyUpEventObjCache[button] = { "keyup", button }
         end
+        keyEvents[#keyEvents + 1] = keyUpEventObjCache[button]
     end
 end
 
@@ -238,8 +242,9 @@ end
 function love.draw()
     --prof.push("frame")
     --[
-    time = time + love.timer.getDelta()
-    timeTwo = timeTwo + love.timer.getDelta()
+    local delta = love.timer.getDelta()
+    time = time + delta
+    timeTwo = timeTwo + delta
     --[[
     --]]
     local update_count = 0
@@ -254,7 +259,7 @@ function love.draw()
         tickRate = tickRatetmp
         tickRatetmp = 0
     end
-    fps = 1 / love.timer.getDelta()
+    fps = 1 / math.max(delta, 0.000001)
     fpsHistory[fpsIdx] = fps
     fpsIdx = (fpsIdx % #fpsHistory) + 1
     fps = 0
@@ -274,30 +279,25 @@ function love.draw()
     --]]
     --[
     local pxs = Nes.cpu.ppu.output_pixels
-    for i = 1, pixelCount do
-        local x = (i - 1) % width
-        local y = math.floor((i - 1) / width) % height
-        local px = pxs[i]
-        --[[
-        local r = rshift(band(px, 0x00ff0000), 16)
-        local g = rshift(band(px, 0x0000ff00), 8)
-        local b = band(px, 0x000000ff)
-        --]]
-        --[[
-        local r = px[1]
-        local g = px[2]
-        local b = px[3]
-        for j = 0, pixSize - 1 do
-            for k = 0, pixSize - 1 do
-                local xx = 1 + pixSize * (x) + j
-                local yy = 1 + pixSize * (y) + k
-                imageData:setPixel(xx, yy, r, g, b, 1)
-            end
+    if pixelBuffer then
+        -- ImageData's RGBA8 storage can be filled directly through LuaJIT FFI,
+        -- avoiding tens of thousands of Lua-to-LÖVE setPixel calls per frame.
+        for i = 1, pixelCount do
+            local px = pxs[i]
+            local offset = (i - 1) * 4
+            pixelBuffer[offset] = math.floor(px[1] * 255 + 0.5)
+            pixelBuffer[offset + 1] = math.floor(px[2] * 255 + 0.5)
+            pixelBuffer[offset + 2] = math.floor(px[3] * 255 + 0.5)
+            pixelBuffer[offset + 3] = 255
         end
-        --]]
-        --[
-        imageData:setPixel(x + 1, y + 1, px[1], px[2], px[3], 1)
-        --]]
+    else
+        -- Portable fallback for Lua runtimes without LuaJIT FFI.
+        for i = 1, pixelCount do
+            local px = pxs[i]
+            local x = (i - 1) % width
+            local y = math.floor((i - 1) / width)
+            imageData:setPixel(x, y, px[1], px[2], px[3], 1)
+        end
     end
     image:replacePixels(imageData)
 
