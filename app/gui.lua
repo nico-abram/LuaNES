@@ -27,8 +27,9 @@ function Gui:dropdown(x,y,w,label,value,choices,apply)
  self:hit(x,top,w,36,function() self.dropdown=self.dropdown and self.dropdown.label==label and nil or {label=label,x=x,y=top,w=w,choices=choices,apply=apply} end)
  if self.dropdown and self.dropdown.label==label then
   for i,v in ipairs(choices) do local yy=top+36+(i-1)*32
-   self.p:rounded_rect(x,yy,w,32,3,C.white,C.line); self:label(x+10,yy+7,tostring(v),C.ink)
-   self:hit(x,yy,w,32,function() apply(v); self.dropdown=nil; self:save() end)
+   local display=type(v)=="table" and v.label or tostring(v)
+   self.p:rounded_rect(x,yy,w,32,3,C.white,C.line); self:label(x+10,yy+7,display,C.ink)
+   self:hit(x,yy,w,32,function() apply(type(v)=="table" and v or v); self.dropdown=nil; self:save() end)
   end
  end
 end
@@ -107,13 +108,25 @@ function Gui:draw_settings()
 end
 function Gui:draw_controllers()
  self:tabs(); self:label(28,122,"Controller configuration",C.ink)
- self:dropdown(28,160,300,"Input backend",self.prefs.input_backend,{"sdl","xinput","dinput","keyboard_mouse"},function(v) self.prefs.input_backend=v end)
+ self:dropdown(28,160,300,"Input backend",self.prefs.input_backend=="keyboard_mouse" and "Keyboard + Mouse" or "SDL Gamepad",{{label="SDL Gamepad",value="sdl"},{label="Keyboard + Mouse",value="keyboard_mouse"}},function(v) self.prefs.input_backend=v.value end)
  self:label(28,240,"Keyboard bindings",C.muted)
  for i,key in ipairs({"up","down","left","right","select","start","b","a"}) do local col=(i-1)%4; local row=math.floor((i-1)/4)
   self:button(28+col*220,276+row*58,200,42,key:upper().." : "..self.prefs.bindings[key],function() self.capture=key; self.status="Press a key to bind "..key:upper() end,self.capture==key)
  end
  local devices=self.p.gamepads and self.p.gamepads:list() or {}; self:label(28,420,"Connected SDL gamepads: "..#devices,C.ink)
  for i,name in ipairs(devices) do self:label(28,450+(i-1)*24,name,C.muted) end
+ local state=self.p.gamepads and self.p.gamepads:poll() or nil
+ if state then
+  for name,pressed in pairs(state.buttons) do
+   if pressed and not (self.last_gamepad_buttons and self.last_gamepad_buttons[name]) and self.capture then
+    self.prefs.bindings[self.capture]="Gamepad:"..name; self.capture=nil; self:save(); self.status="Controller mapping saved."
+   end
+  end
+  self.last_gamepad_buttons=state.buttons
+  self:label(420,420,"Detected controller buttons:",C.ink)
+  local shown={}; for name,pressed in pairs(state.buttons) do if pressed then shown[#shown+1]=name end end
+  self:label(420,450,#shown>0 and table.concat(shown,", ") or "No buttons pressed",C.muted)
+ end
  if self.status~="" then self:label(28,660,self.status,C.muted) end
 end
 function Gui:draw()
