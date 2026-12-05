@@ -11,7 +11,7 @@ function Gui.new(platform,settings_path)
  local saved=Settings.load(settings_path); local setup=Setup.new(settings_path)
  local self=setmetatable({p=platform,path=settings_path,setup=setup,stage=setup.stage,
   page=setup.stage=="complete" and "Games" or "Setup",prefs=UI.validate(saved.preferences),
-  games={},status="",hits={},capture=nil,dropdown=nil,slider=nil,scroll=0,selected=nil},Gui)
+  games={},status="",hits={},capture=nil,open_dropdown=nil,slider=nil,scroll=0,selected=nil},Gui)
  if self.stage=="complete" then self:scan() end
  return self
 end
@@ -24,12 +24,16 @@ end
 function Gui:dropdown(x,y,w,label,value,choices,apply)
  self:label(x,y,label,C.muted); local top=y+23
  self.p:rounded_rect(x,top,w,36,5,C.white,C.line); self:label(x+11,top+9,value,C.ink); self:label(x+w-24,top+9,"v",C.muted)
- self:hit(x,top,w,36,function() self.dropdown=self.dropdown and self.dropdown.label==label and nil or {label=label,x=x,y=top,w=w,choices=choices,apply=apply} end)
- if self.dropdown and self.dropdown.label==label then
+ self:hit(x,top,w,36,function() if self.open_dropdown and self.open_dropdown.label==label then
+   self.open_dropdown=nil
+  else
+   self.open_dropdown={label=label,x=x,y=top,w=w,choices=choices,apply=apply}
+  end end)
+ if self.open_dropdown and self.open_dropdown.label==label then
   for i,v in ipairs(choices) do local yy=top+36+(i-1)*32
    local display=type(v)=="table" and v.label or tostring(v)
    self.p:rounded_rect(x,yy,w,32,3,C.white,C.line); self:label(x+10,yy+7,display,C.ink)
-   self:hit(x,yy,w,32,function() apply(type(v)=="table" and v or v); self.dropdown=nil; self:save() end)
+   self:hit(x,yy,w,32,function() apply(type(v)=="table" and v or v); self.open_dropdown=nil; self:save() end)
   end
  end
 end
@@ -78,7 +82,7 @@ function Gui:draw_setup()
 end
 function Gui:tabs()
  self:label(26,20,"LuaNESPlus",C.ink)
- for i,t in ipairs({"Games","Settings","Controllers"}) do self:button(26+(i-1)*116,54,104,36,t,function() self.page=t; self.dropdown=nil end,self.page==t) end
+ for i,t in ipairs({"Games","Settings","Controllers"}) do self:button(26+(i-1)*116,54,104,36,t,function() self.page=t; self.open_dropdown=nil end,self.page==t) end
  self.p:line(26,100,1080,0,C.line)
 end
 function Gui:draw_games()
