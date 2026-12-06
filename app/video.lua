@@ -86,7 +86,12 @@ end
 function M:draw_frame(dst)
  if not self.frame_texture then return false end
  if self.backend~="software" then return nil,"OpenGL presentation is not yet connected" end
- return self.platform.sdl.SDL_RenderTexture(self.platform.renderer,self.frame_texture,nil,dst or nil)
+ if not dst then
+  local w,h=ffi.new("int[1]"),ffi.new("int[1]")
+  self.platform.sdl.SDL_GetWindowSize(self.platform.window,w,h)
+  dst=ffi.new("SDL_FRect",{0,0,w[0],h[0]})
+ end
+ return self.platform.sdl.SDL_RenderTexture(self.platform.renderer,self.frame_texture,nil,dst)
 end
 function M:shutdown()
  if self.frame_texture then self.platform.sdl.SDL_DestroyTexture(self.frame_texture); self.frame_texture=nil end
