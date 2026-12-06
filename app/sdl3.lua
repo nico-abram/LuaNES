@@ -27,6 +27,7 @@ bool SDL_PollEvent(SDL_Event*); bool SDL_SetRenderDrawColor(SDL_Renderer*,Uint8,
 bool SDL_RenderClear(SDL_Renderer*); bool SDL_RenderFillRect(SDL_Renderer*,const SDL_FRect*);
 bool SDL_RenderPresent(SDL_Renderer*); bool SDL_RenderLine(SDL_Renderer*,float,float,float,float); bool SDL_RenderTexture(SDL_Renderer*,SDL_Texture*,const SDL_FRect*,const SDL_FRect*);
 void SDL_DestroyTexture(SDL_Texture*); SDL_Texture *SDL_CreateTextureFromSurface(SDL_Renderer*,SDL_Surface*);
+bool SDL_GetTextureSize(SDL_Texture*,float*,float*);
 void SDL_DestroySurface(SDL_Surface*); void SDL_Delay(Uint32);
 bool TTF_Init(void); void TTF_Quit(void); bool TTF_SetFontDirection(TTF_Font*,int); TTF_Font *TTF_OpenFont(const char*,float); void TTF_CloseFont(TTF_Font*); bool TTF_AddFallbackFont(TTF_Font*,TTF_Font*);
 SDL_Surface *TTF_RenderText_Blended(TTF_Font*,const char*,unsigned int,SDL_Color);
@@ -215,8 +216,13 @@ function M:draw_credits()
   self.sdl.SDL_RenderTexture(c.renderer,line.texture,nil,ffi.new("SDL_FRect",{line.x,line.y,line.w,line.h}))
  end
  if c.banner~=nil then
-  local dst=ffi.new("SDL_FRect",{28,596,704,56})
-  self.sdl.SDL_RenderTexture(c.renderer,c.banner,nil,dst)
+  local tw,th=ffi.new("float[1]"),ffi.new("float[1]")
+  if self.sdl.SDL_GetTextureSize(c.banner,tw,th) then
+   local factor=math.min(704/math.max(1,tw[0]),56/math.max(1,th[0]),1)
+   local bw,bh=tw[0]*factor,th[0]*factor
+   local dst=ffi.new("SDL_FRect",{28+(704-bw)/2,596+(56-bh)/2,bw,bh})
+   self.sdl.SDL_RenderTexture(c.renderer,c.banner,nil,dst)
+  end
  end
  self.sdl.SDL_RenderPresent(c.renderer)
 end
