@@ -175,3 +175,22 @@ not yet independent native adapters and should not be interpreted as verified
 backend switching. Keyboard/mouse remains available. Do not advertise
 independent XInput/DirectInput backend support until those adapters are added
 and tested on Windows.
+
+
+## Graphics backend development status
+
+The SDL frontend now exposes an indexed software-frame upload contract:
+`platform:present_indexed_frame(pixel_bytes, width, height, palette, destination)`.
+The pixel string contains one palette index per pixel; palette entries are
+`{r,g,b}` triples. The software path expands indices to RGBA, uploads a
+streaming SDL texture, and scales it to the window when no destination is
+provided. The NES core must still call this method with its completed frame.
+
+Initial GLSL 330 vertex and fragment shader sources are in
+`assets/shaders/`. They are source assets only: the runtime does not yet
+create an OpenGL context, compile/link shaders, create VAO/VBO objects, upload
+the frame texture through GL, or present an OpenGL frame. OpenGL 4.6 can use
+the GLSL 330 core shaders; OpenGL 2.1 requires a separate GLSL 120 compatibility
+path and an explicit user warning/confirmation. Vulkan and Direct3D remain
+unimplemented. Do not select or advertise OpenGL as a working game renderer
+until that pipeline is completed and tested.
