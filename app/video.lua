@@ -27,7 +27,7 @@ void SDL_GetWindowSize(SDL_Window*,int*,int*);
 bool SDL_GL_SetAttribute(int,int);
 SDL_GLContext SDL_GL_CreateContext(SDL_Window*);
 bool SDL_GL_MakeCurrent(SDL_Window*,SDL_GLContext);
-void SDL_GL_DeleteContext(SDL_GLContext);
+void SDL_GL_DestroyContext(SDL_GLContext);
 void SDL_GL_SwapWindow(SDL_Window*);
 void *SDL_GL_GetProcAddress(const char*);
 const char *SDL_GetError(void);
