@@ -21,7 +21,7 @@ function Gui.new(platform,settings_path)
   page=setup.stage=="complete" and "Games" or "Setup",
   settings_page="Emulation",prefs=UI.validate(saved.preferences),
   games={},status="",hits={},capture=nil,open_dropdown=nil,
-  slider=nil,slider_drag=false,scroll=0,selected=nil,window_title="LuaNESPlus"
+  slider=nil,slider_drag=false,scroll=0,selected=nil,input_editor=nil,window_title="LuaNESPlus"
  },Gui)
  if self.stage=="complete" then self:scan() end
  return self
@@ -152,7 +152,7 @@ function Gui:toolbar()
   {x=96,w=86,t="Refresh",fn=function() self:scan() end},
   {x=184,w=78,t="Play",fn=function() self.status="ROM execution is not connected yet." end},
   {x=264,w=92,t="Stop",fn=function() self.status="No game is running." end},
-  {x=372,w=110,t="Settings",fn=function() self.page="Settings"; self.settings_page="Emulation"; self.open_dropdown=nil end},
+  {x=372,w=110,t="Settings",fn=function() if self.page=="Settings" then self.page="Games" else self.page="Settings"; self.settings_page="Emulation" end; self.open_dropdown=nil end},
   {x=490,w=118,t="Graphics",fn=function() self.page="Settings"; self.settings_page="Graphics"; self.open_dropdown=nil end},
   {x=616,w=142,t="Controllers",fn=function() self.page="Controllers"; self.open_dropdown=nil end}
  }
@@ -185,7 +185,7 @@ function Gui:draw_games()
   self:label(650,y+8,g.region or "Unknown",C.muted)
   self:label(790,y+8,g.format or "ROM",C.muted)
   self:label(920,y+8,g.crc32 or "—",C.muted)
-  self:hit(12,y,1096,rowh,function() self.selected=g; self.status="Selected: "..g.title end)
+  self:hit(12,y,1096,rowh,function(e) self.selected=g; if e and (e.clicks or 0)>=2 then self:launch_game(g) else self.status="Selected: "..g.title end end)
  end
  self.p:line(0,674,1120,0,C.line)
  self:label(16,688,#self.games.." game(s) in your collection",C.muted)
@@ -251,8 +251,9 @@ function Gui:draw_controllers()
  self:label(28,260,"Keyboard bindings",C.muted)
  for i,key in ipairs({"up","down","left","right","select","start","b","a"}) do
   local col=(i-1)%4; local row=math.floor((i-1)/4)
-  self:button(28+col*220,296+row*58,200,42,key:upper().." : "..self.prefs.bindings[key],
+  self:button(28+col*220,296+row*58,200,42,key:upper().." : "..self:fit(self.prefs.bindings[key],150),
    function() self.capture=key; self.status="Press a key or gamepad button for "..key:upper() end,self.capture==key)
+  self.hits[#self.hits].binding=key
  end
  local devices=self.p.gamepads and self.p.gamepads:list() or {}
  self:label(28,442,"Connected SDL gamepads: "..#devices,C.ink)
@@ -271,7 +272,52 @@ function Gui:draw_controllers()
   for name,pressed in pairs(state.buttons) do if pressed then shown[#shown+1]=name end end
   self:label(480,472,#shown>0 and table.concat(shown,", ") or "No buttons pressed",C.muted)
  end
+ if self.input_editor then self:draw_input_editor() end
  self:label(28,688,self.status,C.muted)
+end
+function Gui:launch_game(game)
+ if self.core and self.core.load_rom then
+  local ok,err=self.core:load_rom(game.path,game.member)
+  if not ok then self.status=tostring(err or "Unable to load ROM") else self.status="Launching "..game.title end
+ else
+  self.status="Double-click detected: "..game.title..". ROM execution will be connected when the NES core is integrated."
+ end
+end
+function Gui:draw_input_editor()
+ local ed=self.input_editor
+ local x,y,w,h=250,190,650,440
+ self.p:rounded_rect(x,y,w,h,6,{255,255,255},{190,198,208})
+ self.p:rect(x+1,y+1,w-2,38,246,247,249)
+ self:label(x+16,y+12,"Input expression: "..ed.binding,C.ink)
+ self:label(x+16,y+52,"Operator",C.muted)
+ for i,op in ipairs({"OR","AND","XOR","NOT"}) do
+  local xx=x+16+(i-1)*82
+  self:button(xx,y+76,72,30,op,function() ed.operator=op; ed.operator_selected=true end,ed.operator==op)
+ end
+ self:label(x+16,y+124,"Detected inputs (click to add)",C.muted)
+ local state=self.p.gamepads and self.p.gamepads:poll() or nil
+ local inputs={}
+ if state then
+  for name,pressed in pairs(state.buttons or {}) do inputs[#inputs+1]={name="Gamepad:"..name,value=pressed and "1" or "0"} end
+  for name,value in pairs(state.axes or {}) do inputs[#inputs+1]={name="Axis:"..name,value=string.format("%.3f",value)} end
+ end
+ table.sort(inputs,function(a,b) return a.name<b.name end)
+ local colh=25
+ for i,item in ipairs(inputs) do
+  local col=(i-1)%2; local row=math.floor((i-1)/2)
+  local xx=x+16+col*310; local yy=y+154+row*colh
+  if yy<y+h-48 then
+   self:label(xx,yy,item.name,C.ink); self:label(xx+230,yy,item.value,C.muted)
+   self:hit(xx,yy,292,colh,function()
+    local old=self.prefs.bindings[ed.binding] or ""
+    if ed.operator=="NOT" then self.prefs.bindings[ed.binding]="NOT("..item.name..")"
+    elseif old=="" or old==item.name then self.prefs.bindings[ed.binding]=item.name
+    else self.prefs.bindings[ed.binding]=ed.operator.."("..old..","..item.name..")" end
+    self:save(); self.input_editor=nil; self.status="Input expression saved."
+   end)
+  end
+ end
+ self:button(x+w-112,y+h-40,96,28,"Close",function() self.input_editor=nil end,false,true)
 end
 function Gui:draw()
  self.hits={}; self.slider=nil
@@ -289,6 +335,13 @@ function Gui:handle(e)
   for i=#self.hits,1,-1 do
    local h=self.hits[i]
    if e.x>=h.x and e.x<=h.x+h.w and e.y>=h.y and e.y<=h.y+h.h then h.fn(e); break end
+  end
+ elseif e.type=="mouse_right" then
+  for i=#self.hits,1,-1 do
+   local h=self.hits[i]
+   if h.binding and e.x>=h.x and e.x<=h.x+h.w and e.y>=h.y and e.y<=h.y+h.h then
+    self.input_editor={binding=h.binding,operator="OR"}; break
+   end
   end
  elseif e.type=="mouse_up" then
   if self.slider_drag then self:save() end
