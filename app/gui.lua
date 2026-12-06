@@ -248,7 +248,7 @@ function Gui:draw_settings()
    self:save()
    self.status="Language preference saved. Some interface strings still need translation resources."
   end)
-  self:label(250,250,"Font fallback and localization resources are loaded from the assets folder.",C.muted)
+  self:label(250,250,"Selected language: "..current.name..". UI translations are being added incrementally.",C.muted)
  end
  self:label(250,688,self.status,C.muted)
 end
@@ -268,7 +268,7 @@ function Gui:draw_controllers()
   self.hits[#self.hits].binding=key
  end
  local devices=(self.prefs.input_backend~="keyboard_mouse" and self.p.gamepads) and self.p.gamepads:list() or {}
- self:label(28,442,"Connected SDL gamepads: "..#devices,C.ink)
+ self:label(28,442,"Detected gamepads: "..#devices,C.ink)
  for i,name in ipairs(devices) do self:label(28,472+(i-1)*24,name,C.muted) end
  local state=(self.prefs.input_backend~="keyboard_mouse" and self.p.gamepads) and self.p.gamepads:poll() or nil
  if state then
@@ -307,7 +307,7 @@ function Gui:draw_input_editor()
   self:button(xx,y+76,72,30,op,function() ed.operator=op; ed.operator_selected=true end,ed.operator==op)
  end
  self:label(x+16,y+124,"Detected inputs (click to add)",C.muted)
- local state=self.p.gamepads and self.p.gamepads:poll() or nil
+ local state=(self.prefs.input_backend~="keyboard_mouse" and self.p.gamepads) and self.p.gamepads:poll() or nil
  local inputs={}
  if state then
   for name,pressed in pairs(state.buttons or {}) do inputs[#inputs+1]={name="Gamepad:"..name,value=pressed and "1" or "0"} end
