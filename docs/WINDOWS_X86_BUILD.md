@@ -177,30 +177,31 @@ independent XInput/DirectInput backend support until those adapters are added
 and tested on Windows.
 
 
-## Graphics backend development status
+## Graphics backend status
 
-The SDL frontend exposes an indexed software-frame upload contract:
-`platform:present_indexed_frame(pixel_bytes, width, height, palette, destination)`.
-The input is exactly one byte per pixel, containing a palette index; palette
-entries are `{r,g,b}` triples. The software backend caches a 256-entry RGBA
-lookup table, reuses its input/output FFI buffers between frames, converts the
-indexed frame without per-pixel Lua string/table operations, and uploads it to
-a streaming SDL texture. Texture scaling uses nearest-neighbour sampling to
-preserve crisp pixel-art edges. With no explicit destination rectangle, the
-frame is centered and scaled to fit the window while preserving its aspect
-ratio. The conversion helper is covered by `tests/test_video_software.lua`.
+The main library/settings window and the game-output window are separate SDL
+windows. The game window is created by the selected renderer. The source
+frame is centered and fitted to the available client area while preserving
+its aspect ratio; the remaining area is black. Nearest-neighbour sampling
+keeps pixel-art edges crisp.
 
-The SDL renderer/backend and frame conversion are implemented, but the current
-standalone main loop still has no connected ROM execution/PPU frame producer.
-The NES core must call `platform:present_indexed_frame(...)` with its
-completed frame before the frontend can display gameplay. No Windows x86
-runtime benchmark or visual test has been run as part of this change.
+Implemented game-output backends:
+- `software`: indexed palette lookup, reusable FFI frame buffers, RGBA
+  conversion and an SDL streaming texture.
+- `opengl_21`: OpenGL 2.1 compatibility context and GLSL 1.20 shaders.
+- `opengl_33`: OpenGL 3.3 core context and GLSL 3.30 shaders.
+- `opengl_46`: OpenGL 4.6 core context and GLSL 4.60 shaders.
 
-Initial GLSL 330 vertex and fragment shader sources are in
-`assets/shaders/`. They are source assets only: the runtime does not yet
-create an OpenGL context, compile/link shaders, create VAO/VBO objects, upload
-the frame texture through GL, or present an OpenGL frame. OpenGL 4.6 can use
-the GLSL 330 core shaders; OpenGL 2.1 requires a separate GLSL 120 compatibility
-path and an explicit user warning/confirmation. Vulkan and Direct3D remain
-unimplemented. Do not select or advertise OpenGL as a working game renderer
-until that pipeline is completed and tested.
+The OpenGL paths create a separate OpenGL game window, compile/link their
+shader programs, upload the RGBA frame texture, and draw a textured quad.
+The 2.1 option requires an explicit legacy warning confirmation in Graphics
+settings. Version-specific shader source assets are in `assets/shaders/`;
+equivalent source is embedded by the runtime so it does not rely on the
+working directory.
+
+The core integration boundary remains: the NES core/PPU must call
+`platform:present_indexed_frame(pixel_bytes, width, height, palette)` with
+one palette-index byte per pixel and an RGB palette table. ROM execution and
+the PPU frame producer are not yet connected to the standalone main loop.
+Vulkan and Direct3D remain unimplemented. No Windows x86 runtime test or
+hardware compatibility test has been performed for these renderer paths.
