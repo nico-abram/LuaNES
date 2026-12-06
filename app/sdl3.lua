@@ -17,8 +17,10 @@ typedef struct SDL_KeyboardEvent {
  Uint32 type; Uint32 reserved; Uint64 timestamp; Uint32 windowID; Uint32 which;
  int scancode; int key; unsigned short mod; unsigned short raw; bool down; bool repeat;
 } SDL_KeyboardEvent;
-typedef union SDL_Event { Uint32 type; SDL_MouseMotionEvent motion; SDL_MouseButtonEvent button; SDL_KeyboardEvent key; Uint8 padding[128]; } SDL_Event;
+typedef struct SDL_WindowEvent { Uint32 type; Uint32 reserved; Uint64 timestamp; Uint32 windowID; } SDL_WindowEvent;
+typedef union SDL_Event { Uint32 type; SDL_MouseMotionEvent motion; SDL_MouseButtonEvent button; SDL_KeyboardEvent key; SDL_WindowEvent window; Uint8 padding[128]; } SDL_Event;
 bool SDL_Init(Uint32 flags); void SDL_Quit(void); const char *SDL_GetError(void);
+Uint32 SDL_GetWindowID(SDL_Window*); bool SDL_ShowSimpleMessageBox(Uint32,const char*,const char*,SDL_Window*);
 SDL_Window *SDL_CreateWindow(const char*,int,int,Uint32); SDL_Renderer *SDL_CreateRenderer(SDL_Window*,const char*); void SDL_GetWindowSize(SDL_Window*,int*,int*);
 void SDL_DestroyWindow(SDL_Window*); void SDL_DestroyRenderer(SDL_Renderer*);
 bool SDL_PollEvent(SDL_Event*); bool SDL_SetRenderDrawColor(SDL_Renderer*,Uint8,Uint8,Uint8,Uint8);
@@ -67,23 +69,23 @@ function M.new()
  return self
 end
 function M:scale()
- -- Preserve the 1120x760 design aspect ratio. Use uniform scaling and
- -- centered letterboxing instead of stretching controls on ultrawide screens.
+ -- Layout coordinates are proportional to the current client area.
+ -- Keep glyphs uniformly scaled, while controls and hit regions follow
+ -- the actual width/height ratios (including 21:9 and portrait windows).
  local w,h=ffi.new("int[1]"),ffi.new("int[1]")
  self.sdl.SDL_GetWindowSize(self.window,w,h)
- local scale=math.max(0.1,math.min(w[0]/1120,h[0]/760))
- local ox=(w[0]-1120*scale)/2
- local oy=(h[0]-760*scale)/2
- return scale,ox,oy
+ local sx=math.max(0.1,w[0]/1120)
+ local sy=math.max(0.1,h[0]/760)
+ return sx,sy
 end
 function M:to_ui(x,y)
- local scale,ox,oy=self:scale()
- return (x-ox)/scale,(y-oy)/scale
+ local sx,sy=self:scale()
+ return x/sx,y/sy
 end
 function M:rect(x,y,w,h,r,g,b)
- local scale,ox,oy=self:scale()
+ local sx,sy=self:scale()
  self.sdl.SDL_SetRenderDrawColor(self.renderer,r,g,b,255)
- self.sdl.SDL_RenderFillRect(self.renderer,ffi.new("SDL_FRect",{ox+x*scale,oy+y*scale,w*scale,h*scale}))
+ self.sdl.SDL_RenderFillRect(self.renderer,ffi.new("SDL_FRect",{x*sx,y*sy,w*sx,h*sy}))
 end
 function M:rounded_rect(x,y,w,h,r,fill,border)
  local c=fill or {255,255,255}; r=math.max(0,math.min(r,math.floor(math.min(w,h)/2)))
@@ -102,7 +104,7 @@ function M:rounded_rect(x,y,w,h,r,fill,border)
   self:rect(x+r,y+h-1,w-2*r,1,border[1],border[2],border[3])
  end
 end
-function M:line(x,y,w,h,c) local scale,ox,oy=self:scale(); self.sdl.SDL_SetRenderDrawColor(self.renderer,c[1],c[2],c[3],255); self.sdl.SDL_RenderLine(self.renderer,ox+x*scale,oy+y*scale,ox+(x+w)*scale,oy+(y+h)*scale) end
+function M:line(x,y,w,h,c) local sx,sy=self:scale(); self.sdl.SDL_SetRenderDrawColor(self.renderer,c[1],c[2],c[3],255); self.sdl.SDL_RenderLine(self.renderer,x*sx,y*sy,(x+w)*sx,(y+h)*sy) end
 function M:text_width(value)
  local w,h=ffi.new("int[1]"),ffi.new("int[1]")
  if not self.ttf.TTF_GetStringSize(self.font,value,0,w,h) then return #value*9 end
@@ -126,8 +128,9 @@ function M:text(value,x,y,r,g,b,direction)
   if not self.ttf.TTF_GetStringSize(self.font,value,0,wp,hp) then return end
   w,h=wp[0],hp[0]
  end
- local scale,ox,oy=self:scale()
- self.sdl.SDL_RenderTexture(self.renderer,texture,nil,ffi.new("SDL_FRect",{ox+x*scale,oy+y*scale,w*scale,h*scale}))
+ local sx,sy=self:scale()
+ local text_scale=math.min(sx,sy)
+ self.sdl.SDL_RenderTexture(self.renderer,texture,nil,ffi.new("SDL_FRect",{x*sx,y*sy,w*text_scale,h*text_scale}))
  self.ttf.TTF_SetFontDirection(self.font,4)
 end
 function M:begin()
