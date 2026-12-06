@@ -20,7 +20,7 @@ typedef struct SDL_KeyboardEvent {
 typedef struct SDL_WindowEvent { Uint32 type; Uint32 reserved; Uint64 timestamp; Uint32 windowID; } SDL_WindowEvent;
 typedef union SDL_Event { Uint32 type; SDL_MouseMotionEvent motion; SDL_MouseButtonEvent button; SDL_KeyboardEvent key; SDL_WindowEvent window; Uint8 padding[128]; } SDL_Event;
 bool SDL_Init(Uint32 flags); void SDL_Quit(void); const char *SDL_GetError(void);
-Uint32 SDL_GetWindowID(SDL_Window*); bool SDL_ShowSimpleMessageBox(Uint32,const char*,const char*,SDL_Window*);
+Uint32 SDL_GetWindowID(SDL_Window*);
 SDL_Window *SDL_CreateWindow(const char*,int,int,Uint32); SDL_Renderer *SDL_CreateRenderer(SDL_Window*,const char*); void SDL_GetWindowSize(SDL_Window*,int*,int*);
 void SDL_DestroyWindow(SDL_Window*); void SDL_DestroyRenderer(SDL_Renderer*);
 bool SDL_PollEvent(SDL_Event*); bool SDL_SetRenderDrawColor(SDL_Renderer*,Uint8,Uint8,Uint8,Uint8);
@@ -43,13 +43,13 @@ function M.new()
  if win==nil then ttf.TTF_Quit(); sdl.SDL_Quit(); return nil,"SDL_CreateWindow: "..geterr(sdl) end
  local renderer=sdl.SDL_CreateRenderer(win,"software")
  if renderer==nil then sdl.SDL_DestroyWindow(win); ttf.TTF_Quit(); sdl.SDL_Quit(); return nil,"SDL_CreateRenderer: "..geterr(sdl) end
- local self=setmetatable({sdl=sdl,ttf=ttf,window=win,renderer=renderer,textures={}},{__index=M})
+ local self=setmetatable({sdl=sdl,ttf=ttf,window=win,renderer=renderer,textures={},font_path=nil},{__index=M})
  local candidates={"assets/fonts/NotoSans-Regular.ttf",
   os.getenv("WINDIR") and os.getenv("WINDIR").."\\Fonts\\segoeui.ttf" or nil,
   os.getenv("WINDIR") and os.getenv("WINDIR").."\\Fonts\\arial.ttf" or nil}
  for _,path in ipairs(candidates) do if path then
   local font=ttf.TTF_OpenFont(path,18)
-  if font~=nil then self.font=font; break end
+  if font~=nil then self.font=font; self.font_path=path; break end
  end end
  if self.font==nil then
   sdl.SDL_DestroyRenderer(renderer); sdl.SDL_DestroyWindow(win); ttf.TTF_Quit(); sdl.SDL_Quit()
@@ -141,6 +141,7 @@ function M:poll()
  local e=ffi.new("SDL_Event")
  if not self.sdl.SDL_PollEvent(e) then return nil end
  if e.type==0x100 then return {type="quit"} end
+ if e.type==0x206 and self.credits and tonumber(e.window.windowID)==self.credits.id then self:close_credits(); return {type="credits_closed"} end
  if (e.type==0x653 or e.type==0x654) and self.gamepads then self.gamepads:refresh(); return {type="gamepad_changed"} end
  if e.type==0x400 then local x,y=self:to_ui(e.motion.x,e.motion.y); return {type="mouse_move",x=x,y=y} end
  if e.type==0x401 and e.button.down then
@@ -158,6 +159,76 @@ function M:poll()
  end
  return {type="other"}
 end
+function M:open_credits()
+ if self.credits then return true end
+ local f=io.open("assets/CREDITS.MD","rb")
+ local content=f and f:read("*a") or "CREDITS.MD was not found. Add your credits text at assets/CREDITS.MD."
+ if f then f:close() end
+ local win=self.sdl.SDL_CreateWindow("LuaNESPlus — Credits",760,680,0x20)
+ if win==nil then return nil,"Could not create credits window: "..geterr(self.sdl) end
+ local renderer=self.sdl.SDL_CreateRenderer(win,"software")
+ if renderer==nil then self.sdl.SDL_DestroyWindow(win); return nil,"Could not create credits renderer: "..geterr(self.sdl) end
+ local credits={window=win,renderer=renderer,id=tonumber(self.sdl.SDL_GetWindowID(win)),textures={}}
+ local function add_line(line,y)
+  local surface=self.ttf.TTF_RenderText_Blended(self.font,line,0,ffi.new("SDL_Color",{35,39,46,255}))
+  if surface~=nil then
+   local tex=self.sdl.SDL_CreateTextureFromSurface(renderer,surface)
+   self.sdl.SDL_DestroySurface(surface)
+   if tex~=nil then
+    local w,h=ffi.new("int[1]"),ffi.new("int[1]")
+    self.ttf.TTF_GetStringSize(self.font,line,0,w,h)
+    credits.textures[#credits.textures+1]={texture=tex,x=28,y=y,w=w[0],h=h[0]}
+   end
+  end
+ end
+ local y=24
+ for line in (content.."\n"):gmatch("(.-)\n") do
+  if y>570 then break end
+  if line=="" then y=y+12 else
+   while #line>88 do
+    local cut=line:sub(1,88):match(".*() ")
+    if not cut or cut<30 then cut=88 end
+    add_line(line:sub(1,cut-1),y); y=y+23; line=line:sub(cut+1)
+    if y>570 then break end
+   end
+   if y<=570 and line~="" then add_line(line,y); y=y+23 end
+  end
+ end
+ local image_ok,image=pcall(ffi.load,"SDL3_image")
+ if image_ok then
+  pcall(function()
+   ffi.cdef[[SDL_Texture *IMG_LoadTexture(SDL_Renderer*,const char*);]]
+   credits.banner=image.IMG_LoadTexture(renderer,"assets/banner.png")
+  end)
+  credits.image=image
+ end
+ self.credits=credits
+ self:draw_credits()
+ return true
+end
+function M:draw_credits()
+ local c=self.credits
+ if not c then return end
+ self.sdl.SDL_SetRenderDrawColor(c.renderer,250,251,253,255)
+ self.sdl.SDL_RenderClear(c.renderer)
+ for _,line in ipairs(c.textures) do
+  self.sdl.SDL_RenderTexture(c.renderer,line.texture,nil,ffi.new("SDL_FRect",{line.x,line.y,line.w,line.h}))
+ end
+ if c.banner~=nil then
+  local dst=ffi.new("SDL_FRect",{28,596,704,56})
+  self.sdl.SDL_RenderTexture(c.renderer,c.banner,nil,dst)
+ end
+ self.sdl.SDL_RenderPresent(c.renderer)
+end
+function M:close_credits()
+ local c=self.credits
+ if not c then return end
+ if c.banner~=nil then self.sdl.SDL_DestroyTexture(c.banner) end
+ for _,line in ipairs(c.textures) do self.sdl.SDL_DestroyTexture(line.texture) end
+ self.sdl.SDL_DestroyRenderer(c.renderer)
+ self.sdl.SDL_DestroyWindow(c.window)
+ self.credits=nil
+end
 function M:choose_folder(_default_path,callback)
  local ok,path=pcall(FolderDialog.choose)
  if not ok then callback(nil,tostring(path))
@@ -165,6 +236,7 @@ function M:choose_folder(_default_path,callback)
  else callback(nil,"cancelled") end
 end
 function M:shutdown()
+ self:close_credits()
  if self.gamepads then self.gamepads:shutdown() end
  for _,texture in pairs(self.textures) do self.sdl.SDL_DestroyTexture(texture) end
  for _,font in ipairs(self.fallback_fonts or {}) do self.ttf.TTF_CloseFont(font) end
