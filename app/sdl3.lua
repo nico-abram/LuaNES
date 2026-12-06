@@ -145,8 +145,12 @@ function M:poll()
  if e.type==0x100 then return {type="quit"} end
  if e.type==0x206 and self.credits and tonumber(e.window.windowID)==self.credits.id then self:close_credits(); return {type="credits_closed"} end
  if self.credits and e.type==0x403 and tonumber(e.wheel.windowID)==self.credits.id then
-  self.credits.scroll=math.max(0,math.min(math.max(0,self.credits.content_height-600),self.credits.scroll-e.wheel.y*42))
+  self.credits.scroll=math.max(0,math.min(math.max(0,self.credits.content_height-560),self.credits.scroll-e.wheel.y*42))
   self:draw_credits(); return {type="other"}
+ end
+ if self.credits and e.type==0x401 and e.button.down and tonumber(e.button.windowID)==self.credits.id then
+  if e.button.x>=326 and e.button.x<=434 and e.button.y>=646 and e.button.y<=672 then self:close_credits() end
+  return {type="other"}
  end
  if self.credits and e.type==0x300 and tonumber(e.key.windowID)==self.credits.id then
   if e.key.key==1073741899 or e.key.key==1073741906 then self.credits.scroll=math.max(0,self.credits.scroll-520)
@@ -177,37 +181,58 @@ end
 function M:open_credits()
  if self.credits then return true end
  local f=io.open("assets/CREDITS.MD","rb")
- local content=f and f:read("*a") or "CREDITS.MD was not found. Add your credits text at assets/CREDITS.MD."
+ local content=f and f:read("*a") or "# LuaNESPlus Credits\n\nCREDITS.MD was not found. Add your credits text at assets/CREDITS.MD."
  if f then f:close() end
  local win=self.sdl.SDL_CreateWindow("LuaNESPlus — Credits",760,680,0x20)
  if win==nil then return nil,"Could not create credits window: "..geterr(self.sdl) end
  local renderer=self.sdl.SDL_CreateRenderer(win,"software")
  if renderer==nil then self.sdl.SDL_DestroyWindow(win); return nil,"Could not create credits renderer: "..geterr(self.sdl) end
  local credits={window=win,renderer=renderer,id=tonumber(self.sdl.SDL_GetWindowID(win)),textures={},scroll=0,content_height=0}
- local function add_line(line,y)
-  local surface=self.ttf.TTF_RenderText_Blended(self.font,line,0,ffi.new("SDL_Color",{35,39,46,255}))
+ local bold_font=self.ttf.TTF_OpenFont("assets/fonts/NotoSans-Bold.ttf",18)
+ local function add_line(line,y,style)
+  local font=style=="bold" and bold_font or self.font
+  local surface=self.ttf.TTF_RenderText_Blended(font or self.font,line,0,ffi.new("SDL_Color",{35,39,46,255}))
   if surface~=nil then
    local tex=self.sdl.SDL_CreateTextureFromSurface(renderer,surface)
    self.sdl.SDL_DestroySurface(surface)
    if tex~=nil then
     local w,h=ffi.new("int[1]"),ffi.new("int[1]")
-    self.ttf.TTF_GetStringSize(self.font,line,0,w,h)
-    credits.textures[#credits.textures+1]={texture=tex,x=28,y=y,w=w[0],h=h[0]}
+    self.ttf.TTF_GetStringSize(font or self.font,line,0,w,h)
+    credits.textures[#credits.textures+1]={texture=tex,x=style=="bullet" and 42 or 28,y=y,w=w[0],h=h[0]}
    end
   end
  end
- local y=24
- for line in (content.."\n"):gmatch("(.-)\n") do
-  if line=="" then y=y+12 else
+ local function clean_inline(s)
+  s=s:gsub("%*%*(.-)%*%*","%1"):gsub("%*(.-)%*","%1"):gsub("_(.-)_","%1"):gsub("`(.-)`","%1")
+  return s:gsub("%[(.-)%]%((.-)%)","%1")
+ end
+ local y=22
+ for raw in (content.."\n"):gmatch("(.-)\n") do
+  local line=raw:gsub("^%s+",""):gsub("%s+$","")
+  if line=="" then y=y+10
+  elseif line:match("^%-%-%-%s*$") or line:match("^%*%*%*%s*$") then
+   self.sdl.SDL_SetRenderDrawColor(renderer,218,222,228,255)
+   self.sdl.SDL_RenderLine(renderer,28,y+7,732,y+7); y=y+18
+  else
+   local heading=line:match("^(#+)%s+(.+)$")
+   local style="normal"
+   if heading then
+    line=heading:match("(.+)$"); style="bold"; y=y+5
+   elseif line:match("^[-*+]%s+") then
+    line="•  "..line:gsub("^[-*+]%s+",""); style="bullet"
+   elseif line:match("^>%s*") then line=line:gsub("^>%s*","│  "); style="normal" end
+   line=clean_inline(line)
    while #line>88 do
     local cut=line:sub(1,88):match(".*() ")
     if not cut or cut<30 then cut=88 end
-    add_line(line:sub(1,cut-1),y); y=y+23; line=line:sub(cut+1)
+    add_line(line:sub(1,cut-1),y,style); y=y+23; line=line:sub(cut+1)
    end
-   if line~="" then add_line(line,y); y=y+23 end
+   if line~="" then add_line(line,y,style); y=y+23 end
+   if heading then y=y+3 end
   end
  end
- credits.content_height=y+90
+ credits.content_height=y+16
+ if bold_font~=nil then credits.bold_font=bold_font end
  local image_ok,image=pcall(ffi.load,"SDL3_image")
  if image_ok then
   pcall(function()
@@ -223,24 +248,32 @@ end
 function M:draw_credits()
  local c=self.credits
  if not c then return end
- self.sdl.SDL_SetRenderDrawColor(c.renderer,250,251,253,255)
- self.sdl.SDL_RenderClear(c.renderer)
+ self.sdl.SDL_SetRenderDrawColor(c.renderer,250,251,253,255); self.sdl.SDL_RenderClear(c.renderer)
  for _,line in ipairs(c.textures) do
   local yy=line.y-c.scroll
-  if yy+line.h>=12 and yy<=580 then
+  if yy+line.h>=12 and yy<=574 then
    self.sdl.SDL_RenderTexture(c.renderer,line.texture,nil,ffi.new("SDL_FRect",{line.x,yy,line.w,line.h}))
   end
  end
+ -- Fixed footer: banner is anchored above the Close button and never scrolls away.
  if c.banner~=nil then
   local tw,th=ffi.new("float[1]"),ffi.new("float[1]")
   if self.sdl.SDL_GetTextureSize(c.banner,tw,th) then
-   local factor=math.min(704/math.max(1,tw[0]),56/math.max(1,th[0]),1)
+   local factor=math.min(704/math.max(1,tw[0]),42/math.max(1,th[0]),1)
    local bw,bh=tw[0]*factor,th[0]*factor
-   local by=c.content_height-68-c.scroll
-   if by+bh>=12 and by<=580 then
-    local dst=ffi.new("SDL_FRect",{28+(704-bw)/2,by+(56-bh)/2,bw,bh})
-    self.sdl.SDL_RenderTexture(c.renderer,c.banner,nil,dst)
-   end
+   self.sdl.SDL_RenderTexture(c.renderer,c.banner,nil,ffi.new("SDL_FRect",{28+(704-bw)/2,582+(42-bh)/2,bw,bh}))
+  end
+ end
+ self.sdl.SDL_SetRenderDrawColor(c.renderer,218,222,228,255)
+ self.sdl.SDL_RenderFillRect(c.renderer,ffi.new("SDL_FRect",{0,636,760,1}))
+ self.sdl.SDL_SetRenderDrawColor(c.renderer,49,105,170,255)
+ self.sdl.SDL_RenderFillRect(c.renderer,ffi.new("SDL_FRect",{326,646,108,26}))
+ local surface=self.ttf.TTF_RenderText_Blended(self.font,"Close",0,ffi.new("SDL_Color",{255,255,255,255}))
+ if surface~=nil then
+  local tex=self.sdl.SDL_CreateTextureFromSurface(c.renderer,surface); self.sdl.SDL_DestroySurface(surface)
+  if tex~=nil then
+   local w,h=ffi.new("int[1]"),ffi.new("int[1]"); self.ttf.TTF_GetStringSize(self.font,"Close",0,w,h)
+   self.sdl.SDL_RenderTexture(c.renderer,tex,nil,ffi.new("SDL_FRect",{380-w[0]/2,651,w[0],h[0]})); self.sdl.SDL_DestroyTexture(tex)
   end
  end
  self.sdl.SDL_RenderPresent(c.renderer)
@@ -250,9 +283,8 @@ function M:close_credits()
  if not c then return end
  if c.banner~=nil then self.sdl.SDL_DestroyTexture(c.banner) end
  for _,line in ipairs(c.textures) do self.sdl.SDL_DestroyTexture(line.texture) end
- self.sdl.SDL_DestroyRenderer(c.renderer)
- self.sdl.SDL_DestroyWindow(c.window)
- self.credits=nil
+ if c.bold_font~=nil then self.ttf.TTF_CloseFont(c.bold_font) end
+ self.sdl.SDL_DestroyRenderer(c.renderer); self.sdl.SDL_DestroyWindow(c.window); self.credits=nil
 end
 function M:choose_folder(_default_path,callback)
  local ok,path=pcall(FolderDialog.choose)
