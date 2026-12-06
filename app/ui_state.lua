@@ -15,7 +15,7 @@ function M.validate(v)
  end
  if type(v.volume)=="number" then o.volume=math.max(0,math.min(1,v.volume)) end
  if type(v.bindings)=="table" then for k in pairs(o.bindings) do
-  if type(v.bindings[k])=="string" and #v.bindings[k]<=32 then o.bindings[k]=v.bindings[k] end
+  if type(v.bindings[k])=="string" and #v.bindings[k]<=512 then o.bindings[k]=v.bindings[k] end
  end end
  return o
 end

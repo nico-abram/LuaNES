@@ -1190,15 +1190,14 @@ function PPU:render_pixel()
 end
 
 function PPU:batch_render_eight_pixels_sp()
-    local pixel
     local output_color = self.output_color
     local clr = output_color[1]
+    local output = self.output_pixels
+    local size = self.output_pixels_size
     if self.bg_enabled then
         local hclk = self.hclk
         local hclk255 = hclk ~= 255
         local sp_map = self.sp_map
-        local size = self.output_pixels_size
-        local output = self.output_pixels
         for i = 1, 8 do
             local px = self:index_bg_pxs(i)
             local sprite = sp_map[hclk + i - 1]
@@ -1217,29 +1216,33 @@ function PPU:batch_render_eight_pixels_sp()
             output[size + i] = output_color[1 + px] or clr
         end
     else
+        local sp_map = self.sp_map
+        local hclk = self.hclk
         for i = 1, 8 do
-            local sprite = self.sp_map[self.hclk + i - 1]
-            self.output_pixels[self.output_pixels_size + i] = output_color[sprite and (sprite[2] + 1) or 1] or clr
+            local sprite = sp_map[hclk + i - 1]
+            output[size + i] = output_color[sprite and (sprite[2] + 1) or 1] or clr
         end
     end
-    self.output_pixels_size = self.output_pixels_size + 8
+    self.output_pixels_size = size + 8
 end
 
 function PPU:batch_render_eight_pixels_bg()
-    local pixel
     local output_color = self.output_color
     local clr = output_color[1]
+    local output = self.output_pixels
+    local size = self.output_pixels_size
     if self.bg_enabled then
+        local hclk_mod = self.hclk % 8
         for i = 1, 8 do
-            local v = self:index_bg_pxs((self.hclk % 8) + i)
-            self.output_pixels[self.output_pixels_size + i] = output_color[1 + v] or clr
+            local v = self:index_bg_pxs(hclk_mod + i)
+            output[size + i] = output_color[1 + v] or clr
         end
     else
         for i = 1, 8 do
-            self.output_pixels[self.output_pixels_size + i] = clr
+            output[size + i] = clr
         end
     end
-    self.output_pixels_size = self.output_pixels_size + 8
+    self.output_pixels_size = size + 8
 end
 
 function PPU:boot()

@@ -1173,7 +1173,10 @@ function CPU:_run_once()
     self._pc = self._pc + 1
 
     local operationData = DISPATCH[self.opcode]
-    self[operationData[1]](self, unpack(operationData, 2))
+    -- Avoid unpack() on every emulated instruction. Dispatch entries are
+    -- fixed after CPU initialization, so pass their operands directly.
+    local operation = self[operationData[1]]
+    operation(self, operationData[2], operationData[3], operationData[4], operationData[5])
 end
 
 function CPU:_run_once_dbg()
@@ -1189,7 +1192,8 @@ function CPU:_run_once_dbg()
     self._pc = self._pc + 1
 
     local operationData = DISPATCH[self.opcode]
-    self[operationData[1]](self, unpack(operationData, 2))
+    local operation = self[operationData[1]]
+    operation(self, operationData[2], operationData[3], operationData[4], operationData[5])
     --self[operationData[1]](self, operationData[2], operationData[3], operationData[4])
 end
 
