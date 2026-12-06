@@ -66,6 +66,16 @@ function M.new()
    else ttf.TTF_CloseFont(fallback) end
   end
  end
+ local Video=require("app.video")
+ local video,video_err=Video.new(self,{backend="software"})
+ if not video then
+  for _,texture in pairs(self.textures) do sdl.SDL_DestroyTexture(texture) end
+  for _,font in ipairs(self.fallback_fonts) do ttf.TTF_CloseFont(font) end
+  ttf.TTF_CloseFont(self.font); sdl.SDL_DestroyRenderer(renderer); sdl.SDL_DestroyWindow(win)
+  ttf.TTF_Quit(); sdl.SDL_Quit()
+  return nil,"Video backend initialization: "..tostring(video_err)
+ end
+ self.video=video
  local okpad,Gamepad=pcall(require,"app.gamepad_sdl")
  if okpad then local okgame,pad=pcall(Gamepad.new,sdl); if okgame then self.gamepads=pad end end
  return self
@@ -139,6 +149,14 @@ function M:begin()
  self.sdl.SDL_SetRenderDrawColor(self.renderer,245,246,248,255); self.sdl.SDL_RenderClear(self.renderer)
 end
 function M:present() self.sdl.SDL_RenderPresent(self.renderer) end
+-- Emulator-core contract: pixels is a width*height byte string of palette indices.
+-- Palette is an array of {r,g,b} triples. Call between begin() and present().
+function M:present_indexed_frame(pixels,width,height,palette,destination)
+ if not self.video then return nil,"Video backend is not initialized" end
+ local ok,err=self.video:upload_indexed(pixels,width,height,palette)
+ if not ok then return nil,err end
+ return self.video:draw_frame(destination)
+end
 function M:poll()
  local e=ffi.new("SDL_Event")
  if not self.sdl.SDL_PollEvent(e) then return nil end
@@ -294,6 +312,7 @@ function M:choose_folder(_default_path,callback)
 end
 function M:shutdown()
  self:close_credits()
+ if self.video then self.video:shutdown(); self.video=nil end
  if self.gamepads then self.gamepads:shutdown() end
  for _,texture in pairs(self.textures) do self.sdl.SDL_DestroyTexture(texture) end
  for _,font in ipairs(self.fallback_fonts or {}) do self.ttf.TTF_CloseFont(font) end
