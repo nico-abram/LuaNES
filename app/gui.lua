@@ -62,16 +62,24 @@ function Gui:dropdown(x,y,w,label,value,choices,apply)
    self.open_dropdown={label=label,x=x,y=top,w=w,choices=choices,apply=apply}
   end
  end)
+
+end
+function Gui:draw_dropdown_overlay()
  local open=self.open_dropdown
- if open and open.label==label then
-  for i,v in ipairs(choices) do
-   local choice=v
-   local yy=top+36+(i-1)*32
-   local display=type(choice)=="table" and choice.label or tostring(choice)
-   self.p:rounded_rect(x,yy,w,32,2,C.white,C.line)
-   self:label(x+10,yy+7,display,C.ink)
-   self:hit(x,yy,w,32,function()
-    apply(type(choice)=="table" and choice or choice)
+ if not open then return end
+ local count=#open.choices
+ local top=open.y+36
+ local maxh=math.max(32,math.min(count*32,500))
+ self.p:rounded_rect(open.x,top,open.w,maxh,3,C.white,C.line)
+ for i,choice in ipairs(open.choices) do
+  local yy=top+(i-1)*32
+  if yy+32<=top+maxh then
+   local item=choice
+   local display=type(item)=="table" and item.label or tostring(item)
+   self.p:rect(open.x+1,yy+1,open.w-2,31,255,255,255)
+   self:label(open.x+10,yy+7,display,C.ink)
+   self:hit(open.x,yy,open.w,32,function()
+    open.apply(item)
     self.open_dropdown=nil
     self:save()
    end)
@@ -326,6 +334,7 @@ function Gui:draw()
  elseif self.page=="Settings" then self:draw_settings()
  elseif self.page=="Controllers" then self:draw_controllers()
  else self:draw_games() end
+ self:draw_dropdown_overlay()
  self.p:present()
 end
 function Gui:handle(e)
