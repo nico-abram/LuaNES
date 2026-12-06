@@ -151,16 +151,32 @@ end
 function M:present() self.sdl.SDL_RenderPresent(self.renderer) end
 -- Emulator-core contract: pixels is a width*height byte string of palette indices.
 -- Palette is an array of {r,g,b} triples. Call between begin() and present().
-function M:present_indexed_frame(pixels,width,height,palette,destination)
+function M:set_video_backend(backend)
+ local Video=require("app.video")
+ local old=self.video
+ local next_video,why=Video.new(self,{backend=backend})
+ if not next_video then return nil,why end
+ self.video=next_video
+ if old then old:shutdown() end
+ return true
+end
+function M:present_indexed_frame(pixels,width,height,palette)
  if not self.video then return nil,"Video backend is not initialized" end
  local ok,err=self.video:upload_indexed(pixels,width,height,palette)
  if not ok then return nil,err end
- return self.video:draw_frame(destination)
+ return self.video:draw_frame()
 end
 function M:poll()
  local e=ffi.new("SDL_Event")
  if not self.sdl.SDL_PollEvent(e) then return nil end
  if e.type==0x100 then return {type="quit"} end
+ if self.video and self.video.game_window_id then
+  local event_window=(e.type==0x400 and e.motion.windowID) or ((e.type==0x401 or e.type==0x402) and e.button.windowID) or (e.type==0x300 and e.key.windowID) or (e.type==0x206 and e.window.windowID)
+  if event_window and tonumber(event_window)==self.video.game_window_id then
+   if e.type==0x206 then return {type="game_window_closed"} end
+   return {type="other"}
+  end
+ end
  if e.type==0x206 and self.credits and tonumber(e.window.windowID)==self.credits.id then self:close_credits(); return {type="credits_closed"} end
  if self.credits and e.type==0x403 and tonumber(e.wheel.windowID)==self.credits.id then
   self.credits.scroll=math.max(0,math.min(math.max(0,self.credits.content_height-560),self.credits.scroll-e.wheel.y*42))
