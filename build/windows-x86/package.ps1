@@ -16,6 +16,12 @@ foreach ($name in $required) {
 if (-not (Test-Path (Join-Path $runtime "jit\vmdef.lua"))) {
     throw "Missing LuaJIT jit scripts. Run build-luajit.bat; do not ship only luajit.exe."
 }
+if (-not (Test-Path (Join-Path $repo "assets\CREDITS.MD"))) {
+    Write-Warning "Optional credits file missing: assets\CREDITS.MD. The Credits window will show a placeholder."
+}
+if ((Test-Path (Join-Path $repo "assets\banner.png")) -and -not (Test-Path (Join-Path $runtime "SDL3_image.dll"))) {
+    Write-Warning "assets\banner.png exists but SDL3_image.dll is not in vendor\win32; the Credits window will omit the banner."
+}
 $font = Join-Path $repo "assets\fonts\NotoSans-Regular.ttf"
 if (-not (Test-Path $font)) {
     throw "Missing assets\fonts\NotoSans-Regular.ttf. Obtain the licensed fonts listed in assets/fonts/README.md."
