@@ -18,7 +18,8 @@ typedef struct SDL_KeyboardEvent {
  int scancode; int key; unsigned short mod; unsigned short raw; bool down; bool repeat;
 } SDL_KeyboardEvent;
 typedef struct SDL_WindowEvent { Uint32 type; Uint32 reserved; Uint64 timestamp; Uint32 windowID; } SDL_WindowEvent;
-typedef union SDL_Event { Uint32 type; SDL_MouseMotionEvent motion; SDL_MouseButtonEvent button; SDL_KeyboardEvent key; SDL_WindowEvent window; Uint8 padding[128]; } SDL_Event;
+typedef struct SDL_MouseWheelEvent { Uint32 type; Uint32 reserved; Uint64 timestamp; Uint32 windowID; Uint32 which; float x,y; int direction; float mouse_x,mouse_y; } SDL_MouseWheelEvent;
+typedef union SDL_Event { Uint32 type; SDL_MouseMotionEvent motion; SDL_MouseButtonEvent button; SDL_KeyboardEvent key; SDL_WindowEvent window; SDL_MouseWheelEvent wheel; Uint8 padding[128]; } SDL_Event;
 bool SDL_Init(Uint32 flags); void SDL_Quit(void); const char *SDL_GetError(void);
 Uint32 SDL_GetWindowID(SDL_Window*);
 SDL_Window *SDL_CreateWindow(const char*,int,int,Uint32); SDL_Renderer *SDL_CreateRenderer(SDL_Window*,const char*); void SDL_GetWindowSize(SDL_Window*,int*,int*);
@@ -143,6 +144,15 @@ function M:poll()
  if not self.sdl.SDL_PollEvent(e) then return nil end
  if e.type==0x100 then return {type="quit"} end
  if e.type==0x206 and self.credits and tonumber(e.window.windowID)==self.credits.id then self:close_credits(); return {type="credits_closed"} end
+ if self.credits and e.type==0x403 and tonumber(e.wheel.windowID)==self.credits.id then
+  self.credits.scroll=math.max(0,math.min(math.max(0,self.credits.content_height-600),self.credits.scroll-e.wheel.y*42))
+  self:draw_credits(); return {type="other"}
+ end
+ if self.credits and e.type==0x300 and tonumber(e.key.windowID)==self.credits.id then
+  if e.key.key==1073741899 or e.key.key==1073741906 then self.credits.scroll=math.max(0,self.credits.scroll-520)
+  elseif e.key.key==1073741902 or e.key.key==1073741905 then self.credits.scroll=math.min(math.max(0,self.credits.content_height-600),self.credits.scroll+520) end
+  self:draw_credits(); return {type="other"}
+ end
  if self.credits and (e.type==0x400 or e.type==0x401 or e.type==0x402 or e.type==0x300) then
   local event_window=e.type==0x400 and e.motion.windowID or (e.type==0x300 and e.key.windowID or e.button.windowID)
   if tonumber(event_window)~=self.window_id then return {type="other"} end
@@ -173,7 +183,7 @@ function M:open_credits()
  if win==nil then return nil,"Could not create credits window: "..geterr(self.sdl) end
  local renderer=self.sdl.SDL_CreateRenderer(win,"software")
  if renderer==nil then self.sdl.SDL_DestroyWindow(win); return nil,"Could not create credits renderer: "..geterr(self.sdl) end
- local credits={window=win,renderer=renderer,id=tonumber(self.sdl.SDL_GetWindowID(win)),textures={}}
+ local credits={window=win,renderer=renderer,id=tonumber(self.sdl.SDL_GetWindowID(win)),textures={},scroll=0,content_height=0}
  local function add_line(line,y)
   local surface=self.ttf.TTF_RenderText_Blended(self.font,line,0,ffi.new("SDL_Color",{35,39,46,255}))
   if surface~=nil then
@@ -188,17 +198,16 @@ function M:open_credits()
  end
  local y=24
  for line in (content.."\n"):gmatch("(.-)\n") do
-  if y>570 then break end
   if line=="" then y=y+12 else
    while #line>88 do
     local cut=line:sub(1,88):match(".*() ")
     if not cut or cut<30 then cut=88 end
     add_line(line:sub(1,cut-1),y); y=y+23; line=line:sub(cut+1)
-    if y>570 then break end
    end
-   if y<=570 and line~="" then add_line(line,y); y=y+23 end
+   if line~="" then add_line(line,y); y=y+23 end
   end
  end
+ credits.content_height=y+90
  local image_ok,image=pcall(ffi.load,"SDL3_image")
  if image_ok then
   pcall(function()
@@ -217,15 +226,21 @@ function M:draw_credits()
  self.sdl.SDL_SetRenderDrawColor(c.renderer,250,251,253,255)
  self.sdl.SDL_RenderClear(c.renderer)
  for _,line in ipairs(c.textures) do
-  self.sdl.SDL_RenderTexture(c.renderer,line.texture,nil,ffi.new("SDL_FRect",{line.x,line.y,line.w,line.h}))
+  local yy=line.y-c.scroll
+  if yy+line.h>=12 and yy<=580 then
+   self.sdl.SDL_RenderTexture(c.renderer,line.texture,nil,ffi.new("SDL_FRect",{line.x,yy,line.w,line.h}))
+  end
  end
  if c.banner~=nil then
   local tw,th=ffi.new("float[1]"),ffi.new("float[1]")
   if self.sdl.SDL_GetTextureSize(c.banner,tw,th) then
    local factor=math.min(704/math.max(1,tw[0]),56/math.max(1,th[0]),1)
    local bw,bh=tw[0]*factor,th[0]*factor
-   local dst=ffi.new("SDL_FRect",{28+(704-bw)/2,596+(56-bh)/2,bw,bh})
-   self.sdl.SDL_RenderTexture(c.renderer,c.banner,nil,dst)
+   local by=c.content_height-68-c.scroll
+   if by+bh>=12 and by<=580 then
+    local dst=ffi.new("SDL_FRect",{28+(704-bw)/2,by+(56-bh)/2,bw,bh})
+    self.sdl.SDL_RenderTexture(c.renderer,c.banner,nil,dst)
+   end
   end
  end
  self.sdl.SDL_RenderPresent(c.renderer)
