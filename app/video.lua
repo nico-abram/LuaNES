@@ -5,7 +5,7 @@ local ffi=require("ffi")
 local M={}
 local C={SDL_PIXELFORMAT_RGBA32=0x16762004,SDL_TEXTUREACCESS_STREAMING=1}
 ffi.cdef[[
-typedef struct SDL_Texture SDL_Texture;
+typedef struct SDL_Renderer SDL_Renderer; typedef struct SDL_Texture SDL_Texture;
 bool SDL_UpdateTexture(SDL_Texture*,const void*,const void*,int);
 SDL_Texture *SDL_CreateTexture(SDL_Renderer*,unsigned int,int,int,int);
 bool SDL_RenderTexture(SDL_Renderer*,SDL_Texture*,const void*,const void*);
