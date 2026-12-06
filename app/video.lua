@@ -194,14 +194,15 @@ function M.new(platform,options)
   if backend=="opengl_46" then major,minor,profile=4,6,C.SDL_GL_CONTEXT_PROFILE_CORE end
   s.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MAJOR_VERSION,major)
   s.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_MINOR_VERSION,minor)
-  s.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK,profile)
+  if backend~="opengl_21" then s.SDL_GL_SetAttribute(C.SDL_GL_CONTEXT_PROFILE_MASK,profile) end
   s.SDL_GL_SetAttribute(C.SDL_GL_DOUBLEBUFFER,1)
   local w=s.SDL_CreateWindow("LuaNESPlus — Game",768,720,C.SDL_WINDOW_OPENGL+C.SDL_WINDOW_RESIZABLE)
   if w==nil then return nil,"OpenGL game window: "..err(s) end
   self.game_window=w; self.game_window_id=tonumber(s.SDL_GetWindowID(w))
   local ctx=s.SDL_GL_CreateContext(w)
   if ctx==nil then s.SDL_DestroyWindow(w); return nil,"Could not create "..backend.." context: "..err(s) end
-  self.gl_context=ctx; s.SDL_GL_MakeCurrent(w,ctx)
+  self.gl_context=ctx
+  if not s.SDL_GL_MakeCurrent(w,ctx) then s.SDL_GL_DestroyContext(ctx); s.SDL_DestroyWindow(w); return nil,"Could not activate OpenGL context: "..err(s) end
   local ok,why=pcall(init_gl,self)
   if not ok then s.SDL_GL_DestroyContext(ctx); s.SDL_DestroyWindow(w); return nil,tostring(why) end
  end
@@ -250,6 +251,7 @@ function M:draw_frame()
   s.SDL_SetRenderDrawColor(self.game_renderer,0,0,0,255); s.SDL_RenderClear(self.game_renderer)
   if self.frame_texture then
    local w,h=ffi.new("int[1]"),ffi.new("int[1]"); s.SDL_GetWindowSize(self.game_window,w,h)
+   if w[0]<=0 or h[0]<=0 then return true end
    local scale=math.min(w[0]/self.frame_w,h[0]/self.frame_h)
    local dw,dh=math.floor(self.frame_w*scale),math.floor(self.frame_h*scale)
    local dst=ffi.new("SDL_FRect",{(w[0]-dw)/2,(h[0]-dh)/2,dw,dh})
@@ -259,7 +261,9 @@ function M:draw_frame()
  else
   s.SDL_GL_MakeCurrent(self.game_window,self.gl_context)
   local w,h=ffi.new("int[1]"),ffi.new("int[1]"); s.SDL_GetWindowSize(self.game_window,w,h)
-  local g=self.gl; g.Viewport(0,0,w[0],h[0]); g.ClearColor(0,0,0,1); g.Clear(C.GL_COLOR_BUFFER_BIT)
+  local g=self.gl
+  if w[0]<=0 or h[0]<=0 then return true end
+  g.Viewport(0,0,w[0],h[0]); g.ClearColor(0,0,0,1); g.Clear(C.GL_COLOR_BUFFER_BIT)
   if self.frame_w>0 and self.frame_h>0 then
    local scale=math.min(w[0]/self.frame_w,h[0]/self.frame_h)
    local rw,rh=self.frame_w*scale,self.frame_h*scale
