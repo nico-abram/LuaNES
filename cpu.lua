@@ -108,14 +108,18 @@ end
 
 -- read an addr (8 bit)
 function CPU:fetch(addr)
-    -- The 2A03 exposes a 16-bit address bus. Mask every bus access so
-    -- wrapped PC/address calculations never index beyond the mapping tables.
-    addr = band(addr, 0xffff)
+    -- Keep the common in-range bus path free of bit operations; only wrap
+    -- boundary/invalid addresses that can arise from 16-bit arithmetic.
+    if addr < 0 or addr >= CPU.MAINMEM_SIZE then
+        addr = band(addr, 0xffff)
+    end
     return self._fetch[addr](addr)
 end
 
 function CPU:store(addr, value)
-    addr = band(addr, 0xffff)
+    if addr < 0 or addr >= CPU.MAINMEM_SIZE then
+        addr = band(addr, 0xffff)
+    end
     return self._store[addr](addr, value)
 end
 
@@ -210,6 +214,7 @@ function CPU:new(conf)
     cpu.clk_irq = FOREVER_CLOCK -- the next IRQ clock
     cpu.irq_flags = 0
     cpu.jammed = false
+    cpu._raw_run_once = true
     cpu:reset()
     cpu.data = 0
     cpu.addr = 0
@@ -1210,7 +1215,6 @@ function CPU:_run_once_ppu_sync()
 end
 
 CPU.run_once = CPU._run_once
-CPU.raw_run_once = true
 
 function CPU:run()
     if self.conf.loglevel >= 3 or self.dbgPrint
@@ -1225,12 +1229,12 @@ function CPU:run()
     elseif self.dbgPrintState ~= self._dbgPrintState then
         self.dbgPrintState = self._dbgPrintState
     end
-    if self.ppu_sync and CPU.raw_run_once then
+    if self.ppu_sync and self._raw_run_once then
         self.run_once = self._run_once_ppu_sync
-        CPU.raw_run_once = false
-    elseif not self.ppu_sync and not CPU.raw_run_once then
+        self._raw_run_once = false
+    elseif not self.ppu_sync and not self._raw_run_once then
         self.run_once = self._run_once
-        CPU.raw_run_once = true
+        self._raw_run_once = true
     end
 
     self:do_clock()
