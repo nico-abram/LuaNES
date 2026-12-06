@@ -179,12 +179,22 @@ and tested on Windows.
 
 ## Graphics backend development status
 
-The SDL frontend now exposes an indexed software-frame upload contract:
+The SDL frontend exposes an indexed software-frame upload contract:
 `platform:present_indexed_frame(pixel_bytes, width, height, palette, destination)`.
-The pixel string contains one palette index per pixel; palette entries are
-`{r,g,b}` triples. The software path expands indices to RGBA, uploads a
-streaming SDL texture, and scales it to the window when no destination is
-provided. The NES core must still call this method with its completed frame.
+The input is exactly one byte per pixel, containing a palette index; palette
+entries are `{r,g,b}` triples. The software backend caches a 256-entry RGBA
+lookup table, reuses its input/output FFI buffers between frames, converts the
+indexed frame without per-pixel Lua string/table operations, and uploads it to
+a streaming SDL texture. Texture scaling uses nearest-neighbour sampling to
+preserve crisp pixel-art edges. With no explicit destination rectangle, the
+frame is centered and scaled to fit the window while preserving its aspect
+ratio. The conversion helper is covered by `tests/test_video_software.lua`.
+
+The SDL renderer/backend and frame conversion are implemented, but the current
+standalone main loop still has no connected ROM execution/PPU frame producer.
+The NES core must call `platform:present_indexed_frame(...)` with its
+completed frame before the frontend can display gameplay. No Windows x86
+runtime benchmark or visual test has been run as part of this change.
 
 Initial GLSL 330 vertex and fragment shader sources are in
 `assets/shaders/`. They are source assets only: the runtime does not yet
