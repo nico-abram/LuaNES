@@ -17,14 +17,18 @@ typedef struct SDL_KeyboardEvent {
  Uint32 type; Uint32 reserved; Uint64 timestamp; Uint32 windowID; Uint32 which;
  int scancode; int key; unsigned short mod; unsigned short raw; bool down; bool repeat;
 } SDL_KeyboardEvent;
-typedef union SDL_Event { Uint32 type; SDL_MouseMotionEvent motion; SDL_MouseButtonEvent button; SDL_KeyboardEvent key; Uint8 padding[128]; } SDL_Event;
+typedef struct SDL_WindowEvent { Uint32 type; Uint32 reserved; Uint64 timestamp; Uint32 windowID; } SDL_WindowEvent;
+typedef struct SDL_MouseWheelEvent { Uint32 type; Uint32 reserved; Uint64 timestamp; Uint32 windowID; Uint32 which; float x,y; int direction; float mouse_x,mouse_y; } SDL_MouseWheelEvent;
+typedef union SDL_Event { Uint32 type; SDL_MouseMotionEvent motion; SDL_MouseButtonEvent button; SDL_KeyboardEvent key; SDL_WindowEvent window; SDL_MouseWheelEvent wheel; Uint8 padding[128]; } SDL_Event;
 bool SDL_Init(Uint32 flags); void SDL_Quit(void); const char *SDL_GetError(void);
+Uint32 SDL_GetWindowID(SDL_Window*);
 SDL_Window *SDL_CreateWindow(const char*,int,int,Uint32); SDL_Renderer *SDL_CreateRenderer(SDL_Window*,const char*); void SDL_GetWindowSize(SDL_Window*,int*,int*);
 void SDL_DestroyWindow(SDL_Window*); void SDL_DestroyRenderer(SDL_Renderer*);
 bool SDL_PollEvent(SDL_Event*); bool SDL_SetRenderDrawColor(SDL_Renderer*,Uint8,Uint8,Uint8,Uint8);
 bool SDL_RenderClear(SDL_Renderer*); bool SDL_RenderFillRect(SDL_Renderer*,const SDL_FRect*);
 bool SDL_RenderPresent(SDL_Renderer*); bool SDL_RenderLine(SDL_Renderer*,float,float,float,float); bool SDL_RenderTexture(SDL_Renderer*,SDL_Texture*,const SDL_FRect*,const SDL_FRect*);
 void SDL_DestroyTexture(SDL_Texture*); SDL_Texture *SDL_CreateTextureFromSurface(SDL_Renderer*,SDL_Surface*);
+bool SDL_GetTextureSize(SDL_Texture*,float*,float*);
 void SDL_DestroySurface(SDL_Surface*); void SDL_Delay(Uint32);
 bool TTF_Init(void); void TTF_Quit(void); bool TTF_SetFontDirection(TTF_Font*,int); TTF_Font *TTF_OpenFont(const char*,float); void TTF_CloseFont(TTF_Font*); bool TTF_AddFallbackFont(TTF_Font*,TTF_Font*);
 SDL_Surface *TTF_RenderText_Blended(TTF_Font*,const char*,unsigned int,SDL_Color);
@@ -41,13 +45,13 @@ function M.new()
  if win==nil then ttf.TTF_Quit(); sdl.SDL_Quit(); return nil,"SDL_CreateWindow: "..geterr(sdl) end
  local renderer=sdl.SDL_CreateRenderer(win,"software")
  if renderer==nil then sdl.SDL_DestroyWindow(win); ttf.TTF_Quit(); sdl.SDL_Quit(); return nil,"SDL_CreateRenderer: "..geterr(sdl) end
- local self=setmetatable({sdl=sdl,ttf=ttf,window=win,renderer=renderer,textures={}},{__index=M})
+ local self=setmetatable({sdl=sdl,ttf=ttf,window=win,window_id=tonumber(sdl.SDL_GetWindowID(win)),renderer=renderer,textures={},font_path=nil},{__index=M})
  local candidates={"assets/fonts/NotoSans-Regular.ttf",
   os.getenv("WINDIR") and os.getenv("WINDIR").."\\Fonts\\segoeui.ttf" or nil,
   os.getenv("WINDIR") and os.getenv("WINDIR").."\\Fonts\\arial.ttf" or nil}
  for _,path in ipairs(candidates) do if path then
   local font=ttf.TTF_OpenFont(path,18)
-  if font~=nil then self.font=font; break end
+  if font~=nil then self.font=font; self.font_path=path; break end
  end end
  if self.font==nil then
   sdl.SDL_DestroyRenderer(renderer); sdl.SDL_DestroyWindow(win); ttf.TTF_Quit(); sdl.SDL_Quit()
@@ -67,23 +71,23 @@ function M.new()
  return self
 end
 function M:scale()
- -- Preserve the 1120x760 design aspect ratio. Use uniform scaling and
- -- centered letterboxing instead of stretching controls on ultrawide screens.
+ -- Layout coordinates are proportional to the current client area.
+ -- Keep glyphs uniformly scaled, while controls and hit regions follow
+ -- the actual width/height ratios (including 21:9 and portrait windows).
  local w,h=ffi.new("int[1]"),ffi.new("int[1]")
  self.sdl.SDL_GetWindowSize(self.window,w,h)
- local scale=math.max(0.1,math.min(w[0]/1120,h[0]/760))
- local ox=(w[0]-1120*scale)/2
- local oy=(h[0]-760*scale)/2
- return scale,ox,oy
+ local sx=math.max(0.1,w[0]/1120)
+ local sy=math.max(0.1,h[0]/760)
+ return sx,sy
 end
 function M:to_ui(x,y)
- local scale,ox,oy=self:scale()
- return (x-ox)/scale,(y-oy)/scale
+ local sx,sy=self:scale()
+ return x/sx,y/sy
 end
 function M:rect(x,y,w,h,r,g,b)
- local scale,ox,oy=self:scale()
+ local sx,sy=self:scale()
  self.sdl.SDL_SetRenderDrawColor(self.renderer,r,g,b,255)
- self.sdl.SDL_RenderFillRect(self.renderer,ffi.new("SDL_FRect",{ox+x*scale,oy+y*scale,w*scale,h*scale}))
+ self.sdl.SDL_RenderFillRect(self.renderer,ffi.new("SDL_FRect",{x*sx,y*sy,w*sx,h*sy}))
 end
 function M:rounded_rect(x,y,w,h,r,fill,border)
  local c=fill or {255,255,255}; r=math.max(0,math.min(r,math.floor(math.min(w,h)/2)))
@@ -102,7 +106,7 @@ function M:rounded_rect(x,y,w,h,r,fill,border)
   self:rect(x+r,y+h-1,w-2*r,1,border[1],border[2],border[3])
  end
 end
-function M:line(x,y,w,h,c) local scale,ox,oy=self:scale(); self.sdl.SDL_SetRenderDrawColor(self.renderer,c[1],c[2],c[3],255); self.sdl.SDL_RenderLine(self.renderer,ox+x*scale,oy+y*scale,ox+(x+w)*scale,oy+(y+h)*scale) end
+function M:line(x,y,w,h,c) local sx,sy=self:scale(); self.sdl.SDL_SetRenderDrawColor(self.renderer,c[1],c[2],c[3],255); self.sdl.SDL_RenderLine(self.renderer,x*sx,y*sy,(x+w)*sx,(y+h)*sy) end
 function M:text_width(value)
  local w,h=ffi.new("int[1]"),ffi.new("int[1]")
  if not self.ttf.TTF_GetStringSize(self.font,value,0,w,h) then return #value*9 end
@@ -126,8 +130,9 @@ function M:text(value,x,y,r,g,b,direction)
   if not self.ttf.TTF_GetStringSize(self.font,value,0,wp,hp) then return end
   w,h=wp[0],hp[0]
  end
- local scale,ox,oy=self:scale()
- self.sdl.SDL_RenderTexture(self.renderer,texture,nil,ffi.new("SDL_FRect",{ox+x*scale,oy+y*scale,w*scale,h*scale}))
+ local sx,sy=self:scale()
+ local text_scale=math.min(sx,sy)
+ self.sdl.SDL_RenderTexture(self.renderer,texture,nil,ffi.new("SDL_FRect",{x*sx,y*sy,w*text_scale,h*text_scale}))
  self.ttf.TTF_SetFontDirection(self.font,4)
 end
 function M:begin()
@@ -138,6 +143,20 @@ function M:poll()
  local e=ffi.new("SDL_Event")
  if not self.sdl.SDL_PollEvent(e) then return nil end
  if e.type==0x100 then return {type="quit"} end
+ if e.type==0x206 and self.credits and tonumber(e.window.windowID)==self.credits.id then self:close_credits(); return {type="credits_closed"} end
+ if self.credits and e.type==0x403 and tonumber(e.wheel.windowID)==self.credits.id then
+  self.credits.scroll=math.max(0,math.min(math.max(0,self.credits.content_height-600),self.credits.scroll-e.wheel.y*42))
+  self:draw_credits(); return {type="other"}
+ end
+ if self.credits and e.type==0x300 and tonumber(e.key.windowID)==self.credits.id then
+  if e.key.key==1073741899 or e.key.key==1073741906 then self.credits.scroll=math.max(0,self.credits.scroll-520)
+  elseif e.key.key==1073741902 or e.key.key==1073741905 then self.credits.scroll=math.min(math.max(0,self.credits.content_height-600),self.credits.scroll+520) end
+  self:draw_credits(); return {type="other"}
+ end
+ if self.credits and (e.type==0x400 or e.type==0x401 or e.type==0x402 or e.type==0x300) then
+  local event_window=e.type==0x400 and e.motion.windowID or (e.type==0x300 and e.key.windowID or e.button.windowID)
+  if tonumber(event_window)~=self.window_id then return {type="other"} end
+ end
  if (e.type==0x653 or e.type==0x654) and self.gamepads then self.gamepads:refresh(); return {type="gamepad_changed"} end
  if e.type==0x400 then local x,y=self:to_ui(e.motion.x,e.motion.y); return {type="mouse_move",x=x,y=y} end
  if e.type==0x401 and e.button.down then
@@ -155,6 +174,86 @@ function M:poll()
  end
  return {type="other"}
 end
+function M:open_credits()
+ if self.credits then return true end
+ local f=io.open("assets/CREDITS.MD","rb")
+ local content=f and f:read("*a") or "CREDITS.MD was not found. Add your credits text at assets/CREDITS.MD."
+ if f then f:close() end
+ local win=self.sdl.SDL_CreateWindow("LuaNESPlus — Credits",760,680,0x20)
+ if win==nil then return nil,"Could not create credits window: "..geterr(self.sdl) end
+ local renderer=self.sdl.SDL_CreateRenderer(win,"software")
+ if renderer==nil then self.sdl.SDL_DestroyWindow(win); return nil,"Could not create credits renderer: "..geterr(self.sdl) end
+ local credits={window=win,renderer=renderer,id=tonumber(self.sdl.SDL_GetWindowID(win)),textures={},scroll=0,content_height=0}
+ local function add_line(line,y)
+  local surface=self.ttf.TTF_RenderText_Blended(self.font,line,0,ffi.new("SDL_Color",{35,39,46,255}))
+  if surface~=nil then
+   local tex=self.sdl.SDL_CreateTextureFromSurface(renderer,surface)
+   self.sdl.SDL_DestroySurface(surface)
+   if tex~=nil then
+    local w,h=ffi.new("int[1]"),ffi.new("int[1]")
+    self.ttf.TTF_GetStringSize(self.font,line,0,w,h)
+    credits.textures[#credits.textures+1]={texture=tex,x=28,y=y,w=w[0],h=h[0]}
+   end
+  end
+ end
+ local y=24
+ for line in (content.."\n"):gmatch("(.-)\n") do
+  if line=="" then y=y+12 else
+   while #line>88 do
+    local cut=line:sub(1,88):match(".*() ")
+    if not cut or cut<30 then cut=88 end
+    add_line(line:sub(1,cut-1),y); y=y+23; line=line:sub(cut+1)
+   end
+   if line~="" then add_line(line,y); y=y+23 end
+  end
+ end
+ credits.content_height=y+90
+ local image_ok,image=pcall(ffi.load,"SDL3_image")
+ if image_ok then
+  pcall(function()
+   ffi.cdef[[SDL_Texture *IMG_LoadTexture(SDL_Renderer*,const char*);]]
+   credits.banner=image.IMG_LoadTexture(renderer,"assets/banner.png")
+  end)
+  credits.image=image
+ end
+ self.credits=credits
+ self:draw_credits()
+ return true
+end
+function M:draw_credits()
+ local c=self.credits
+ if not c then return end
+ self.sdl.SDL_SetRenderDrawColor(c.renderer,250,251,253,255)
+ self.sdl.SDL_RenderClear(c.renderer)
+ for _,line in ipairs(c.textures) do
+  local yy=line.y-c.scroll
+  if yy+line.h>=12 and yy<=580 then
+   self.sdl.SDL_RenderTexture(c.renderer,line.texture,nil,ffi.new("SDL_FRect",{line.x,yy,line.w,line.h}))
+  end
+ end
+ if c.banner~=nil then
+  local tw,th=ffi.new("float[1]"),ffi.new("float[1]")
+  if self.sdl.SDL_GetTextureSize(c.banner,tw,th) then
+   local factor=math.min(704/math.max(1,tw[0]),56/math.max(1,th[0]),1)
+   local bw,bh=tw[0]*factor,th[0]*factor
+   local by=c.content_height-68-c.scroll
+   if by+bh>=12 and by<=580 then
+    local dst=ffi.new("SDL_FRect",{28+(704-bw)/2,by+(56-bh)/2,bw,bh})
+    self.sdl.SDL_RenderTexture(c.renderer,c.banner,nil,dst)
+   end
+  end
+ end
+ self.sdl.SDL_RenderPresent(c.renderer)
+end
+function M:close_credits()
+ local c=self.credits
+ if not c then return end
+ if c.banner~=nil then self.sdl.SDL_DestroyTexture(c.banner) end
+ for _,line in ipairs(c.textures) do self.sdl.SDL_DestroyTexture(line.texture) end
+ self.sdl.SDL_DestroyRenderer(c.renderer)
+ self.sdl.SDL_DestroyWindow(c.window)
+ self.credits=nil
+end
 function M:choose_folder(_default_path,callback)
  local ok,path=pcall(FolderDialog.choose)
  if not ok then callback(nil,tostring(path))
@@ -162,6 +261,7 @@ function M:choose_folder(_default_path,callback)
  else callback(nil,"cancelled") end
 end
 function M:shutdown()
+ self:close_credits()
  if self.gamepads then self.gamepads:shutdown() end
  for _,texture in pairs(self.textures) do self.sdl.SDL_DestroyTexture(texture) end
  for _,font in ipairs(self.fallback_fonts or {}) do self.ttf.TTF_CloseFont(font) end

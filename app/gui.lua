@@ -150,23 +150,19 @@ function Gui:draw_setup()
  if self.status~="" then self:label(42,690,self.status,{180,65,65}) end
 end
 function Gui:toolbar()
- -- Native-menu-like strip and Dolphin-style icon toolbar.
- self.p:rect(0,0,1120,32,247,248,250)
- self:label(16,9,"File     Emulation     Movie     Options     Tools     View     Help",C.ink)
- self.p:line(0,32,1120,0,C.line)
- self.p:rect(0,33,1120,66,244,245,247)
+ -- Compact Dolphin-style toolbar; no placeholder desktop menu strip.
+ self.p:rect(0,0,1120,100,244,245,247)
  local items={
   {x=14,w=78,t="Open",fn=function() self.status="ROM opening will be connected to the emulator core in a later phase." end},
   {x=96,w=86,t="Refresh",fn=function() self:scan() end},
-  {x=184,w=78,t="Play",fn=function() self.status="ROM execution is not connected yet." end},
+  {x=184,w=78,t="Play",fn=function() if self.selected then self:launch_game(self.selected) else self.status="Select a game first." end end},
   {x=264,w=92,t="Stop",fn=function() self.status="No game is running." end},
   {x=372,w=110,t="Settings",fn=function() if self.page=="Settings" then self.page="Games" else self.page="Settings"; self.settings_page="Emulation" end; self.open_dropdown=nil end},
-  {x=490,w=118,t="Graphics",fn=function() self.page="Settings"; self.settings_page="Graphics"; self.open_dropdown=nil end},
-  {x=616,w=142,t="Controllers",fn=function() self.page="Controllers"; self.open_dropdown=nil end}
+  {x=490,w=118,t="Graphics",fn=function() if self.page=="Settings" and self.settings_page=="Graphics" then self.page="Games" else self.page="Settings"; self.settings_page="Graphics" end; self.open_dropdown=nil end},
+  {x=616,w=142,t="Controllers",fn=function() if self.page=="Controllers" then self.page="Games" else self.page="Controllers" end; self.open_dropdown=nil end},
+  {x=770,w=110,t="Credits",fn=function() local ok,err=self.p:open_credits(); if not ok then self.status=tostring(err) end end}
  }
- for _,it in ipairs(items) do
-  self:button(it.x,43,it.w,42,it.t,it.fn,false,true)
- end
+ for _,it in ipairs(items) do self:button(it.x,26,it.w,42,it.t,it.fn,false,true) end
  self.p:line(0,99,1120,0,C.line)
 end
 function Gui:draw_games()
@@ -244,8 +240,15 @@ function Gui:draw_settings()
   self:dropdown(250,170,300,"Video backend",self.prefs.video_backend,{"software","opengl","vulkan","d3d11","null"},function(v) self.prefs.video_backend=v end)
   self:label(250,250,"Renderer initialization and resource management are scheduled for the graphics backend phase.",C.muted)
  elseif self.settings_page=="Interface" then
-  self:dropdown(250,170,300,"Language",self.setup.language or "English",{"English","Español","Français","Português","日本語","简体中文","Türkçe","Русский","العربية","한국어"},function(v) self.prefs.language=v end)
-  self:label(250,250,"Font fallback and localization resources are loaded from the assets folder.",C.muted)
+  local language_choices={}
+  for _,lang in ipairs(i18n.languages) do language_choices[#language_choices+1]={label=lang.native,code=lang.code} end
+  local current=i18n.get(self.setup.language or "en")
+  self:dropdown(250,170,300,"Language",current.native,language_choices,function(v)
+   self.setup.language=v.code
+   self:save()
+   self.status="Language preference saved. Some interface strings still need translation resources."
+  end)
+  self:label(250,250,"Selected language: "..current.name..". UI translations are being added incrementally.",C.muted)
  end
  self:label(250,688,self.status,C.muted)
 end
@@ -253,9 +256,10 @@ function Gui:draw_controllers()
  self:toolbar()
  self:label(28,122,"Controller configuration",C.ink)
  self:button(950,110,150,34,"Back to library",function() self.page="Games" end,false,true)
- self:dropdown(28,166,300,"Input backend",self.prefs.input_backend=="keyboard_mouse" and "Keyboard + Mouse" or "SDL Gamepad",
-  {{label="SDL Gamepad",value="sdl"},{label="Keyboard + Mouse",value="keyboard_mouse"}},
-  function(v) self.prefs.input_backend=v.value end)
+ local backend_labels={sdl="SDL Gamepad",xinput="XInput",dinput="DirectInput",keyboard_mouse="Keyboard + Mouse"}
+ self:dropdown(28,166,300,"Input backend",backend_labels[self.prefs.input_backend] or "SDL Gamepad",
+  {{label="SDL Gamepad",value="sdl"},{label="XInput",value="xinput"},{label="DirectInput",value="dinput"},{label="Keyboard + Mouse",value="keyboard_mouse"}},
+  function(v) self.prefs.input_backend=v.value; self.capture=nil; self.status="Input source changed to "..backend_labels[v.value]..". Windows controller APIs are currently accessed through SDL's device layer." end)
  self:label(28,260,"Keyboard bindings",C.muted)
  for i,key in ipairs({"up","down","left","right","select","start","b","a"}) do
   local col=(i-1)%4; local row=math.floor((i-1)/4)
@@ -263,10 +267,10 @@ function Gui:draw_controllers()
    function() self.capture=key; self.status="Press a key or gamepad button for "..key:upper() end,self.capture==key)
   self.hits[#self.hits].binding=key
  end
- local devices=self.p.gamepads and self.p.gamepads:list() or {}
- self:label(28,442,"Connected SDL gamepads: "..#devices,C.ink)
+ local devices=(self.prefs.input_backend~="keyboard_mouse" and self.p.gamepads) and self.p.gamepads:list() or {}
+ self:label(28,442,"Detected gamepads: "..#devices,C.ink)
  for i,name in ipairs(devices) do self:label(28,472+(i-1)*24,name,C.muted) end
- local state=self.p.gamepads and self.p.gamepads:poll() or nil
+ local state=(self.prefs.input_backend~="keyboard_mouse" and self.p.gamepads) and self.p.gamepads:poll() or nil
  if state then
   for name,pressed in pairs(state.buttons) do
    if pressed and not (self.last_gamepad_buttons and self.last_gamepad_buttons[name]) and self.capture then
@@ -303,7 +307,7 @@ function Gui:draw_input_editor()
   self:button(xx,y+76,72,30,op,function() ed.operator=op; ed.operator_selected=true end,ed.operator==op)
  end
  self:label(x+16,y+124,"Detected inputs (click to add)",C.muted)
- local state=self.p.gamepads and self.p.gamepads:poll() or nil
+ local state=(self.prefs.input_backend~="keyboard_mouse" and self.p.gamepads) and self.p.gamepads:poll() or nil
  local inputs={}
  if state then
   for name,pressed in pairs(state.buttons or {}) do inputs[#inputs+1]={name="Gamepad:"..name,value=pressed and "1" or "0"} end
@@ -358,7 +362,7 @@ function Gui:handle(e)
  elseif e.type=="mouse_move" and self.mouse_down and self.slider and self.slider_drag then
   local s=self.slider
   self.prefs.volume=clamp((e.x-s.x)/s.w,0,1)
- elseif e.type=="key" and self.capture then
+ elseif e.type=="key" and self.capture and self.prefs.input_backend=="keyboard_mouse" then
   self.prefs.bindings[self.capture]=e.name; self.capture=nil; self:save(); self.status="Mapping saved."
  end
  return true
