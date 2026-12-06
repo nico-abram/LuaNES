@@ -44,7 +44,7 @@ function M.new()
  if win==nil then ttf.TTF_Quit(); sdl.SDL_Quit(); return nil,"SDL_CreateWindow: "..geterr(sdl) end
  local renderer=sdl.SDL_CreateRenderer(win,"software")
  if renderer==nil then sdl.SDL_DestroyWindow(win); ttf.TTF_Quit(); sdl.SDL_Quit(); return nil,"SDL_CreateRenderer: "..geterr(sdl) end
- local self=setmetatable({sdl=sdl,ttf=ttf,window=win,renderer=renderer,textures={},font_path=nil},{__index=M})
+ local self=setmetatable({sdl=sdl,ttf=ttf,window=win,window_id=tonumber(sdl.SDL_GetWindowID(win)),renderer=renderer,textures={},font_path=nil},{__index=M})
  local candidates={"assets/fonts/NotoSans-Regular.ttf",
   os.getenv("WINDIR") and os.getenv("WINDIR").."\\Fonts\\segoeui.ttf" or nil,
   os.getenv("WINDIR") and os.getenv("WINDIR").."\\Fonts\\arial.ttf" or nil}
@@ -143,6 +143,10 @@ function M:poll()
  if not self.sdl.SDL_PollEvent(e) then return nil end
  if e.type==0x100 then return {type="quit"} end
  if e.type==0x206 and self.credits and tonumber(e.window.windowID)==self.credits.id then self:close_credits(); return {type="credits_closed"} end
+ if self.credits and (e.type==0x400 or e.type==0x401 or e.type==0x402 or e.type==0x300) then
+  local event_window=e.type==0x400 and e.motion.windowID or (e.type==0x300 and e.key.windowID or e.button.windowID)
+  if tonumber(event_window)~=self.window_id then return {type="other"} end
+ end
  if (e.type==0x653 or e.type==0x654) and self.gamepads then self.gamepads:refresh(); return {type="gamepad_changed"} end
  if e.type==0x400 then local x,y=self:to_ui(e.motion.x,e.motion.y); return {type="mouse_move",x=x,y=y} end
  if e.type==0x401 and e.button.down then
