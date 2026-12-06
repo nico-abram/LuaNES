@@ -1,14 +1,21 @@
-# LuaNESPlus graphics shaders
+# LuaNESPlus game-output shaders
 
-The initial GLSL 3.3 vertex/fragment pair for the future OpenGL frame presenter.
-The intended OpenGL 4.6 path uses the same core-profile shader source because
-GLSL 330 is valid on OpenGL 4.6. A 4.60 shader variant may be added later.
+The OpenGL game window is independent from the library/settings window.
+The renderer creates its own context and presents a textured frame into a
+black viewport. The viewport is fitted and centered to preserve the source
+frame aspect ratio; unused space remains black. Texture sampling is nearest
+neighbour for pixel-art output.
 
-These shaders are not yet compiled or linked by the runtime. OpenGL context
-creation, VAO/VBO setup, texture upload, viewport/scissor handling, shader
-compile diagnostics, swap interval, and device-loss/recreation handling remain
-to be implemented before OpenGL can be called a working renderer.
+Shader pairs:
+- `nes_21.vert/.frag`: GLSL 1.20 compatibility shaders for OpenGL 2.1.
+- `nes.vert/.frag`: GLSL 3.30 core shaders for OpenGL 3.3.
+- `nes_46.vert/.frag`: GLSL 4.60 core shaders for OpenGL 4.6.
 
-OpenGL 2.1 does not support GLSL 330 core. Its legacy compatibility path must
-use a separate GLSL 120 shader pair and should only be selected after an
-explicit warning/confirmation.
+The runtime currently embeds equivalent shader source strings so the renderer
+does not depend on the process working directory to locate shader files.
+Compilation and link errors are returned during backend initialization.
+OpenGL 2.1 must be selected only after the legacy warning is confirmed.
+
+The OpenGL renderer uses a texture upload for each completed frame. The NES
+core still needs to call `platform:present_indexed_frame(...)` with its
+completed indexed framebuffer. Vulkan and Direct3D are not implemented.
